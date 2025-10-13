@@ -4,8 +4,7 @@ Hydroplane is a software platform designed to analyze evolutionary relationships
 
 ## Key Features:
 
-- Physics-informed Machine Learning analysis of multiomics data.
-- Plotting and analysis of protein interaction networks.
+-
 
 ## Use Cases:
 
