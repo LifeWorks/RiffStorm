@@ -2,6 +2,22 @@
 
 Hydroplane is a software platform designed to analyze evolutionary relationships among microbial and viral genomes using metagenomics data. The framework clusters homologous (matching) kmers to identify genome-wide homologous regions and model evolutionary divergence. By assessing the spatial proximity of kmers, Hydroplane detects both identical and divergent sequences, providing detailed insights into genome clusters at multiple hierarchial levels. Hydroplane achieves efficient genome-wide analysis with O(L) complexity, where L is the total length of sequence reads, enabling scalability on standard desktop systems. The implementation in the Go programming language ensures ease of use, minimal reliance on external libraries, and cross-platform compatibility across MacOS, Unix, and Windows. 
 
+## Citation
+
+@article {Johnson2025.10.14.682387,
+	author = {Johnson, Connah G. M. and Pollock, David D.},
+	title = {Hydroplane I: one-shot probabilistic evolutionary analysis for scalable organizational identification},
+	elocation-id = {2025.10.14.682387},
+	year = {2025},
+	doi = {10.1101/2025.10.14.682387},
+	publisher = {Cold Spring Harbor Laboratory},
+	abstract = {Applying evolutionary genomics to microbial and viral community sequence information presents significant challenges. Metagenomic sequences are typically stored in large databases of short-read fragments with unknown relationships. Available tools for analysis are often slow, rely on incomplete subsets of data, or focus on narrowly defined sub-problems. Moreover, existing tools often depend on simplistic model assumptions or treat inferences as empirical data, which can distort downstream analyses. In this work, we present theory and initial validation of the first stage of a fast, one-shot Bayesian approach to metagenomic evolutionary analysis. Our primary result here demonstrates effective use of simple models in experimental design using collections of short proximal short oligonucleotide sequences (kmers) to detect probable homologs, and validates the speed, sensitivity and specificity of this approach in a test set of whole Prochlorococcus genome sequences.Significance Statement The Hydroplane algorithm provides an efficient framework for analyzing co-evolutionary relationships among microbial and viral genomes using metagenomic data. Hydroplane guides the identification of homologous regions, estimates lineage diversity, and reveals evolutionary events such as mutation, divergence, selection, and horizontal gene transfer. Its computationally lightweight design supports scalable genome clustering and adaptation analyses, enabling the study of rare microbial and viral genomes across diverse ecological contexts. With an accessible implementation, Hydroplane broadens the scope of evolutionary genomics research, offering critical insights into host-pathogen dynamics and supporting biopreparedness through the study of microbial and viral genetic relationships.Competing Interest StatementThe authors have declared no competing interest.Office of Biological and Environmental Research, 81832Office of Science, DE-AC05-76RL01830Department of Energy, DE-AC05-76RL01830},
+	URL = {https://www.biorxiv.org/content/early/2025/10/15/2025.10.14.682387},
+	eprint = {https://www.biorxiv.org/content/early/2025/10/15/2025.10.14.682387.full.pdf},
+	journal = {bioRxiv}
+}
+
+
 ## License
 
 Hydroplane is made freely available under the terms of Simplified BSD license.
