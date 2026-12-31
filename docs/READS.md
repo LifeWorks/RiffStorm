@@ -6,7 +6,8 @@
 
 Reads may be FASTA or FASTQ, gzipped or not. Without `--mates`, reads are single. The original has no such
 step; the paper only announces it. How well it works is measured in
-[VALIDATION.md](VALIDATION.md#reads-of-a-sample).
+[VALIDATION.md](VALIDATION.md#reads-of-a-sample), also with
+[a real sample](VALIDATION.md#reads-of-a-real-sample).
 
 ## Hits
 
@@ -42,13 +43,17 @@ fits are repeated until they are stable.
 
 ## Output
 
-`reads.json` has, for each reference in `sources`: `hits`, `hits_reversed`, `fraction` (also by model),
+`reads.json` has, for each reference in `sources`: `hits`, `hits_reversed`, `detected` (the fraction of reads
+with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model),
 `sensitivity`, `kappa_ud`, `kappa_cud`, `reliable`, and the hits by number of matches. Kappa includes
 sequencing errors. With `--hits`, `read_hits.tsv` lists every hit; `start` is that of the leftmost
 mate, counted from 0, and can be negative at the end of a contig.
 
 `reliable` is true with at least 50 hits more than by chance, a sensitivity of at least 0.7, an upper end
 of the fraction at most twice the lower, and an interval of kappa no wider than 0.05.
+
+**If `reliable` is false, use `detected` as a lower bound and ignore `fraction`,** which can then be anything up
+to 100%.
 
 ## Limits
 
@@ -59,6 +64,8 @@ of the fraction at most twice the lower, and an interval of kappa no wider than 
   bases, that is a kappa of about 0.15.
 - Near that limit, and with several related references, the intervals are too narrow
   ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
+- If a sample has both close and distant relatives of a reference, the estimate can be wrong by 7% or more even if
+  it is `reliable` ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)). Give genomes close to each group.
 - Fractions are of reads, not of cells: larger genomes give more reads.
 - Parts of the genome that the reference lacks are not counted.
-- Reads are not trimmed or filtered, and duplicates are counted.
+- Unknown bases (`N`) are ignored. Reads are not trimmed or filtered, and duplicates are counted.

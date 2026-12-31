@@ -387,14 +387,18 @@ fn compare_reads(args: &ReadsArgs) -> Result<()> {
     report::write_json(&out.join("reads.json"), &sample)?;
     for s in &sample.sources {
         match (&s.fraction, &s.kappa_ud) {
-            (Some(f), Some(kappa)) => eprintln!(
-                "{}: {:.3}% ({:.3} to {:.3}) of the reads; kappa {:.3}{}",
+            (Some(f), Some(kappa)) if s.reliable => eprintln!(
+                "{}: {:.3}% ({:.3} to {:.3}) of the reads; kappa {:.3}",
                 s.reference,
                 100.0 * f.value,
                 100.0 * f.low,
                 100.0 * f.high,
                 kappa.value,
-                if s.reliable { "" } else { "; not reliable" }
+            ),
+            (Some(_), _) => eprintln!(
+                "{}: {:.3}% of the reads found; too few or too diverged for a reliable estimate",
+                s.reference,
+                100.0 * s.detected
             ),
             _ => eprintln!("{}: no hits", s.reference),
         }

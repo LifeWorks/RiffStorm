@@ -177,14 +177,23 @@ impl<'a> ReadIndex<'a> {
         hits
     }
 
-    /// Positions of the usable clouds within a read.
-    fn covered(&self, hit: &Hit, length: usize) -> impl Iterator<Item = usize> + '_ {
+    /// Clouds of a contig that are opposite the given k-mers of a read, sorted by offset.
+    fn covered<'b>(
+        &'b self,
+        hit: &'b Hit,
+        kmers: &'b [(usize, u64)],
+    ) -> impl Iterator<Item = usize> + 'b {
         let k = self.k as i64;
         let seeds = &self.sequences[hit.contig].seeds;
         let first = (hit.start.max(0) + k - 1) / k;
-        let last = ((hit.start + length as i64) / k).max(first);
-        let end = (last as usize).min(seeds.len());
-        (first as usize..end).filter(|&c| seeds[c].is_some())
+        let end = kmers.last().map_or(0, |m| hit.start + m.0 as i64 + 1);
+        let end = ((end.max(0) + k - 1) / k).max(first);
+        let known = move |c: usize| {
+            let at = (c as i64 * k - hit.start) as usize;
+            kmers.binary_search_by_key(&at, |m| m.0).is_ok()
+        };
+        (first as usize..(end as usize).min(seeds.len()).max(first as usize))
+            .filter(move |&c| seeds[c].is_some() && known(c))
     }
 
     /// The best hit in each reference with at least `min_matches`.
@@ -198,6 +207,7 @@ impl<'a> ReadIndex<'a> {
                 scan(seq, k, |at, code| plus.extend(code.map(|c| (at, c))));
                 let minus = plus
                     .iter()
+                    .rev()
                     .map(|&(at, c)| (seq.len() - k - at, reverse_complement(c, k)))
                     .collect();
                 [plus, minus]
@@ -222,7 +232,11 @@ impl<'a> ReadIndex<'a> {
                 None => best.push(new),
             }
         };
-        let expected = |seq: &Vec<u8>| seq.len() / k;
+        let expected = |mate: usize| {
+            kmers
+                .get(mate)
+                .map_or(0, |m| known_length(m[0].len(), k) / k)
+        };
         for strand in [Strand::Plus, Strand::Minus] {
             let own = strand as usize;
             let first = self.search(&kmers[0][own]);
@@ -232,8 +246,7 @@ impl<'a> ReadIndex<'a> {
                 None => vec![],
             };
             for h in &first {
-                let mate = reads.get(1).map_or(0, expected);
-                let clouds = || self.covered(h, reads[0].len()).count() + mate;
+                let clouds = || self.covered(h, &kmers[0][own]).count() + expected(1);
                 if h.clouds.len() >= min_matches {
                     offer(h.contig, h.start, strand, h.clouds.len(), clouds());
                 }
@@ -249,9 +262,9 @@ impl<'a> ReadIndex<'a> {
                     let both = m.clouds.iter().filter(|c| h.clouds.contains(c)).count();
                     let matches = h.clouds.len() + m.clouds.len() - both;
                     if matches >= min_matches {
-                        let a = self.covered(h, reads[0].len());
+                        let a = self.covered(h, &kmers[0][own]);
                         let mut covered: Vec<usize> =
-                            a.chain(self.covered(m, reads[1].len())).collect();
+                            a.chain(self.covered(m, &kmers[1][1 - own])).collect();
                         covered.sort_unstable();
                         covered.dedup();
                         offer(
@@ -265,7 +278,7 @@ impl<'a> ReadIndex<'a> {
                 }
             }
             for m in second.iter().filter(|m| m.clouds.len() >= min_matches) {
-                let clouds = self.covered(m, reads[1].len()).count() + expected(&reads[0]);
+                let clouds = self.covered(m, &kmers[1][1 - own]).count() + expected(0);
                 offer(m.contig, m.start, strand, m.clouds.len(), clouds);
             }
         }
@@ -280,6 +293,14 @@ impl<'a> ReadIndex<'a> {
     }
 }
 
+/// Length of a read without unknown bases that has this many k-mers.
+fn known_length(kmers: usize, k: usize) -> usize {
+    match kmers {
+        0 => 0,
+        n => n + k - 1,
+    }
+}
+
 /// Reference, clouds and matches of each hit of a fragment.
 type Pattern = Vec<(usize, usize, usize)>;
 
@@ -287,7 +308,7 @@ type Pattern = Vec<(usize, usize, usize)>;
 #[derive(Default)]
 struct Tally {
     fragments: u64,
-    /// Fragments by read lengths.
+    /// Fragments by the known length of each read.
     lengths: HashMap<Vec<usize>, u64>,
     /// Fragments with hits, by segment of the best one.
     hits: HashMap<(usize, Pattern), u64>,
@@ -320,6 +341,8 @@ pub struct Source {
     pub hits: f64,
     /// Fragments that have a hit if reversed: the number expected by chance.
     pub hits_reversed: u64,
+    /// Fraction of the fragments with a hit, less those by chance: what was found without extrapolation.
+    pub detected: f64,
     /// Fraction of the fragments that come from genomes like this one, corrected for fragments
     /// without a hit and for hits by chance. Absent without hits.
     pub fraction: Option<Estimate>,
@@ -417,7 +440,12 @@ fn tally_chunk(
     let mut text = String::new();
     for f in chunk {
         tally.fragments += 1;
-        let lengths = f.reads.iter().map(Vec::len).collect();
+        let known = |seq: &Vec<u8>| {
+            let mut kmers = 0;
+            scan(seq, index.k, |_, code| kmers += usize::from(code.is_some()));
+            known_length(kmers, index.k)
+        };
+        let lengths = f.reads.iter().map(known).collect();
         *tally.lengths.entry(lengths).or_insert(0) += 1;
         let best = index.best(&f.reads, min_matches, max_insert);
         if let Some(top) = best
@@ -965,6 +993,7 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 reference: index.references[r].name.clone(),
                 hits,
                 hits_reversed,
+                detected: ((hits - hits_reversed as f64) / fragments).max(0.0),
                 sensitivity,
                 fraction,
                 fraction_beta: beta.estimates[r].map(|e| e[0]),

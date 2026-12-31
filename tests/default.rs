@@ -905,6 +905,29 @@ mod reads {
         assert_eq!(table.lines().count(), 2);
         assert!(sample.sources[1].fraction.is_none());
         assert!(!sample.sources[0].reliable);
+        assert_eq!(sample.sources[0].detected, 0.5);
+        assert_eq!(sample.sources[1].detected, 0.0);
+    }
+
+    #[test]
+    fn unknown_bases_are_not_divergence() {
+        let genome = random(200_000, 17);
+        let hide = |text: String| -> String {
+            let line = |l: &str| match l.starts_with('>') {
+                true => format!("{l}\n"),
+                false => format!("{}{}\n", &l[..80], "N".repeat(l.len() - 80)),
+            };
+            text.lines().map(line).collect()
+        };
+        let [a, b] = pairs(&genome, 100, "r").map(hide);
+        let (sample, table) = run(&[reference("g", &genome)], &[&a, &b], &OPTIONS).unwrap();
+        for line in table.lines().skip(1) {
+            let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(f[5], f[6], "{line}");
+        }
+        let source = &sample.sources[0];
+        assert!(source.kappa_ud.unwrap().value < 0.002, "{source:?}");
+        assert!(source.fraction.unwrap().value > 0.99, "{source:?}");
     }
 
     #[test]

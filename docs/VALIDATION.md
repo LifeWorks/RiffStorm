@@ -480,7 +480,75 @@ The same background, but only one reference.
 - **If relatives of the reference are in the sample but not among the references, their reads are counted too**, and
   the fraction can be hundreds of times that of the genome itself. `reliable` does not detect this.
   With these relatives as references, the bias is mostly gone, but the intervals are too narrow.
-- Not tested: real metagenomes, uneven coverage of genomes, trimmed reads, and other read lengths.
+- Not tested in the simulations: uneven coverage of genomes, trimmed reads, and other read lengths.
+
+## Reads of a real sample
+
+Measured on 2026-12-31 with `bench/check_real_reads.py` on one sample: SRR5720288, 12,150,878 pairs of 150 bases from
+seawater at 5 m depth, station ALOHA in the North Pacific, 20 August 2003. The files match the checksums of the European
+Nucleotide Archive. The reads were not trimmed. The true composition is unknown, so the tests below
+check consistency and known additions.
+
+The first look at the reads showed a defect, which is fixed: unknown bases (`N`) were counted as divergence
+([issue #10](https://github.com/LifeWorks/RiffStorm/issues/10)). Results for reads without them, as in the simulations above, do not change.
+
+### Known additions
+
+Simulated pairs from a diverged genome were added to 20 disjoint parts of 200,000 pairs, with six references, one for
+each ecotype. The expected value is what the part had before plus the addition. Before means the estimate if it is
+`reliable` (MIT9312) and otherwise the fraction `detected` (the other two). The table shows the median of the estimate
+divided by the expected value and, in brackets, how often the interval covers the expected value.
+
+| Added genome | In the sample before | Added | Kappa 0.02 | Kappa 0.05 | Kappa 0.1 | Kappa 0.15 |
+|---|---|---|---|---|---|---|
+| SS120 (LLII) | 0.006% | 1% | 1.00 (100%) | 1.01 (100%) | 1.01 (100%) | 1.01 (75%) |
+| SS120 (LLII) | 0.006% | 10% | 1.00 (100%) | 1.00 (100%) | 1.01 (95%) | 1.00 (90%) |
+| MED4 (HLI) | 0.25% | 1% | 1.03 (100%) | 1.10 (10%) | 1.62 (0%), not reliable | 4.13 (0%), not reliable |
+| MED4 (HLI) | 0.25% | 10% | 0.99 (100%) | 1.01 (75%) | 1.04 (90%) | 1.11 (90%), not reliable |
+| MIT9312 (HLII) | 11.6% | 1% | **1.19 (0%)**, not reliable | 1.01 (100%) | 1.00 (100%) | 0.99 (100%) |
+| MIT9312 (HLII) | 11.6% | 10% | **0.93 (0%)** | **0.93 (0%)** | 1.00 (100%) | 0.97 (100%) |
+
+- A genome that is nearly absent from the sample is found at the right fraction, up to a kappa of 0.1 with
+  good intervals.
+- If the sample already has more distant relatives of the reference, the reads of both groups do not fit one
+  distribution, and the estimate can be wrong although it is marked `reliable` ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)).
+- For MED4 the expected value is itself too low, because the fraction `detected` misses diverged relatives.
+
+### Comparison with minimap2
+
+One million pairs, one reference at a time, minimap2 2.31 with the preset `sr`.
+
+| Reference | Hits of RiffStorm | Hits of minimap2 | Of pairs with 200 aligned bases, found by RiffStorm | Same place | Only RiffStorm | Expected by chance |
+|---|---|---|---|---|---|---|
+| MIT9312 | 86,719 | 71,445 | 98.8% | 94.5% | 17,821 | 8 |
+| MED4 | 21,003 | 11,325 | 93.8% | 91.5% | 11,558 | 18 |
+| SS120 | 2,109 | 1,550 | 98.5% | 94.1% | 898 | 80 |
+
+"Same place" is within 200 bases, for pairs that both find. Whether the hits that only RiffStorm has are real was
+not checked further; the number expected by chance comes from reversed reads and may be too low
+([issue #8](https://github.com/LifeWorks/RiffStorm/issues/8)). Divergence cannot be compared: minimap2 counts differences only where it can align.
+
+### Repeated estimates
+
+The estimates for MIT9312 in 20 disjoint parts of 200,000 pairs spread over 0.48 percentage points (95% range) around
+11.6%. The mean interval is 2.4 points wide. Intervals are thus wider than the sampling error, as they also include
+the uneven coverage of the genome and the choice of the model.
+
+### Choice of references
+
+One million pairs.
+
+| References | Pairs with a hit | Reliable estimates |
+|---|---|---|
+| MIT9312 | 8.7% | 11.8% (10.9% to 13.3%) |
+| One for each of six ecotypes | 8.9% | MIT9312 11.7% (10.8% to 13.1%) |
+| These and four more HLII genomes | 10.9% | AS9601 4.6%, MIT9301 3.7%, MIT9202 1.3%, MIT9215 1.3%; MIT9312 found in 1.1%, not reliable |
+
+Most hits are to HLII genomes, which are known to dominate warm surface water. For the other ecotypes less
+than 0.3% of the pairs are found, and the extrapolated `fraction` is meaningless: up to 67% for one reference, and 136% for all
+together. All of these were marked as not reliable. The program now prints `detected` instead in such cases.
+
+Not tested: other samples, and references in greater number. All 109 genomes at once were not tried.
 
 ## Not tested
 

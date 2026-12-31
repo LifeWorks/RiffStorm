@@ -100,4 +100,16 @@ node.
 | 1,000,000 | 1 | 27.0 s | 78 MB |
 | 1,000,000 | 8 | 7.0 s | 107 MB |
 
-Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and `reads` with real or gzipped files.
+A real sample, SRR5720288: 12,150,878 pairs in two gzipped FASTQ files of 2.2 GB together, one run each on a compute
+node. The results are identical for every number of threads that was compared (1 and 16).
+
+| References | Threads | Time | Peak memory |
+|---|---|---|---|
+| 1 | 1 | 320 s | 75 MB |
+| 1 | 8 | 43 s | 134 MB |
+| 1 | 16 | 37 s | 134 MB |
+| 6 | 1 | 619 s | 280 MB |
+| 6 | 8 | 84 s | 380 MB |
+| 6 | 16 | 48 s | 372 MB |
+
+Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and `reads` with more than ten references.
