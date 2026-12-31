@@ -141,6 +141,7 @@ mod tests {
             name: String::new(),
             sequence_length: 0,
             contigs: vec![crate::io::Contig {
+                seq: vec![],
                 name: String::new(),
                 total: 0,
                 seeds: (0..30).map(Some).collect(),

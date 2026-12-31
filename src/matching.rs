@@ -5,7 +5,7 @@ use crate::io::GenomeIndex;
 use crate::kmer::{reverse_complement, PositionIndex};
 use crate::storm::Storm;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Strand {
     Plus,
     Minus,

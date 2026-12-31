@@ -96,15 +96,19 @@ impl<'a> Target<'a> {
         }
     }
 
+    fn modelled(&self, kmer: u64, k: usize) -> f64 {
+        let base = |i: usize| (kmer >> (2 * (k - 1 - i)) & 3) as usize;
+        (1..k).fold(self.first[base(0)], |p, i| {
+            p * self.next[base(i - 1)][base(i)]
+        })
+    }
+
     /// Chance that a k-mer occurs at one position.
     ///
     /// Low-complexity k-mers are more common than their pairs of bases suggest. One occurrence is
     /// left out of the observed frequency, as it may be homologous.
     fn chance(&self, kmer: u64, k: usize) -> f64 {
-        let base = |i: usize| (kmer >> (2 * (k - 1 - i)) & 3) as usize;
-        let modelled = (1..k).fold(self.first[base(0)], |p, i| {
-            p * self.next[base(i - 1)][base(i)]
-        });
+        let modelled = self.modelled(kmer, k);
         if !self.observed {
             return modelled;
         }
@@ -187,6 +191,16 @@ impl<'a> Significance<'a> {
         let level = tail.get(hit.clouds).or(tail.last()).copied().unwrap_or(0.0);
         let end = self.totals.partition_point(|t| t.0 <= level);
         end.checked_sub(1).map_or(0.0, |i| self.totals[i].1)
+    }
+
+    /// Chance that a k-mer occurs at a given position of the target's plus strand.
+    pub fn chance(&self, kmer: u64) -> f64 {
+        self.target.chance(kmer, self.k)
+    }
+
+    /// The same for words of any length, from the background model alone.
+    pub fn modelled(&self, word: u64, length: usize) -> f64 {
+        self.target.modelled(word, length)
     }
 
     /// Expected number of clouds that occur by chance within the boundary of a hit.

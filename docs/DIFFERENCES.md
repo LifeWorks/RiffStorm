@@ -47,6 +47,7 @@ Checked by `tests/default.rs`, which first shows each defect in compat mode, and
 | No significance | `expected_clouds` and `evalue` for each hit, `expected_random_hits` for each comparison; see [STATISTICS.md](STATISTICS.md) | `evalues_tell_homology_from_chance`, `expected_hits_agree_with_simulation` |
 | Divergence is biased by the hit threshold and by missing regions | `corrected`, with 95% intervals | `bench/validate_statistics.py` |
 | No advice on k; frequent k-mers slow the search | A warning if k is small for the genome; `--max-occurrences` | `small_k_gives_a_warning`, `frequent_kmers_can_be_skipped` |
+| Hits can be misplaced by repeats, share matches, and have no exact positions | `blocks.tsv` with collinear blocks, their positions, divergence and E-values; see [BLOCKS.md](BLOCKS.md). `hits.tsv` keeps the original definition of a hit | `blocks_are_not_misplaced_by_repeats`, `blocks_show_rearrangements`, `one_match_is_not_a_block`, `blocks_cross_diverged_regions` |
 | The last k-mer of a contig is not used; the seed of a short last storm is off centre and part of the storm is not searched | All k-mers are used and the seed is the middle cloud | `default_seed_is_in_the_middle` |
 | Malformed input and settings that cannot give hits are accepted | Error | `malformed_input_is_an_error`, `bad_input_and_settings_are_errors` |
 | FASTQ: the line after a line starting with `@`, even if that is a quality line | Strict four-line records | `fastq_records` |

@@ -6,6 +6,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
+use crate::chain::Block;
 use crate::config::Params;
 use crate::io::{Genome, GenomeIndex};
 use crate::kmer::decode;
@@ -18,6 +19,9 @@ use crate::{Error, Result};
 pub const COMPAT_HITS_HEADER: &str = "refloc\ttargetloc\tmatchcount";
 pub const HITS_HEADER: &str =
     "ref_contig\tref_pos\ttarget_contig\ttarget_pos\tstrand\tclouds\tstorm_clouds\tmatchcount\texpected_clouds\tevalue";
+
+pub const BLOCKS_HEADER: &str =
+    "ref_contig\tref_start\tref_end\ttarget_contig\ttarget_start\ttarget_end\tstrand\tmatches\tclouds\tmatch_rate\tkappa_ud\tkappa_cud\tevalue";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -76,6 +80,32 @@ pub fn hits_tsv(
             h.matches,
             significance.expected_clouds(storm, h),
             significance.evalue(h)
+        );
+    }
+    out
+}
+
+/// One row per block. Positions are half-open and count from 0.
+pub fn blocks_tsv(reference: &Genome, target: &Genome, blocks: &[Block], k: usize) -> String {
+    let mut out = format!("{BLOCKS_HEADER}\n");
+    for b in blocks {
+        let d = b.divergence(k);
+        let kappa = |x: Option<f64>| x.map_or("NA".into(), |x| format!("{x:.4}"));
+        out += &format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{}\t{}\t{:.3e}\n",
+            reference.contigs[b.ref_contig].name,
+            b.ref_start,
+            b.ref_end,
+            target.contigs[b.contig].name,
+            b.start,
+            b.end,
+            b.strand,
+            b.matches,
+            b.clouds,
+            d.match_rate,
+            kappa(d.kappa_ud),
+            kappa(d.kappa_cud),
+            b.evalue
         );
     }
     out

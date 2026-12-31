@@ -168,12 +168,16 @@ fn run(args: RunArgs) -> Result<()> {
     }
 
     let table_path = |c: &Comparison, extension: &str| {
-        out.join(format!("{}__{}.hits.{extension}", c.reference, c.target))
+        out.join(format!("{}__{}.{extension}", c.reference, c.target))
     };
     let comparisons = performance.time("matching", || {
         pool.install(|| {
             pipeline::compare(&genomes, args.reference.as_deref(), params, |c| {
-                report::write(&table_path(&c.summary, "tsv"), &c.hits_tsv())
+                report::write(&table_path(&c.summary, "hits.tsv"), &c.hits_tsv())?;
+                match c.blocks_tsv() {
+                    Some(blocks) => report::write(&table_path(&c.summary, "blocks.tsv"), &blocks),
+                    None => Ok(()),
+                }
             })
         })
     })?;
@@ -191,8 +195,8 @@ fn run(args: RunArgs) -> Result<()> {
         performance.time("plotting", || {
             pool.install(|| {
                 summary.comparisons.par_iter().try_for_each(|c| {
-                    let rows = report::read_hits_tsv(&table_path(c, "tsv"))?;
-                    plot::hits(&rows, &table_path(c, "svg"))
+                    let rows = report::read_hits_tsv(&table_path(c, "hits.tsv"))?;
+                    plot::hits(&rows, &table_path(c, "hits.svg"))
                 })
             })?;
             plot::heatmap(&summary, &out.join("heatmap.svg"))

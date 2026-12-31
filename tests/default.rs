@@ -466,8 +466,9 @@ fn results_do_not_depend_on_threads() {
             assert_eq!(names, ["indexing", "matching", "plotting"]);
             files
         });
-        // 36 tables, 36 plots, the heatmap and the summary.
-        assert_eq!(outputs[0].len(), 74);
+        // 36 tables of hits, 36 plots, the heatmap and the summary; also 36 tables of blocks.
+        let blocks = if mode.is_none() { 36 } else { 0 };
+        assert_eq!(outputs[0].len(), 74 + blocks);
         assert!(outputs[0] == outputs[1] && outputs[0] == outputs[2]);
     }
 }
@@ -528,4 +529,160 @@ fn small_k_gives_a_warning() {
     };
     assert!(warnings(6).contains("consider k = 9"), "{}", warnings(6));
     assert_eq!(warnings(9), "");
+}
+
+/// ref_start, ref_end, target_contig, target_start, target_end, strand, matches, clouds
+type BlockRow = (i64, i64, String, i64, i64, char, usize, usize);
+
+fn blocks(paths: &[PathBuf; 2], params: &Params) -> (Comparison, Vec<BlockRow>) {
+    let genomes = pipeline::load(paths, params, false).unwrap();
+    let out = Mutex::new(None);
+    pipeline::compare(&genomes, Some(&genomes[0].name), params, |c| {
+        if c.target.name == genomes[1].name {
+            *out.lock().unwrap() = Some((c.summary.clone(), c.blocks_tsv().unwrap()));
+        }
+        Ok(())
+    })
+    .unwrap();
+    let (summary, table) = out.into_inner().unwrap().unwrap();
+    let row = |line: &str| {
+        let f: Vec<&str> = line.split('\t').collect();
+        (
+            f[1].parse().unwrap(),
+            f[2].parse().unwrap(),
+            f[3].into(),
+            f[4].parse().unwrap(),
+            f[5].parse().unwrap(),
+            f[6].parse().unwrap(),
+            f[7].parse().unwrap(),
+            f[8].parse().unwrap(),
+        )
+    };
+    let rows = table.lines().skip(1).map(row).collect();
+    (summary, rows)
+}
+
+/// Issue #1: a copy of the seed k-mer before the true position takes over the hit.
+#[test]
+fn blocks_are_not_misplaced_by_repeats() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut genome = random(12_000, 11);
+    // The seed of the storm at 6000 to 7200 is at 6600. Its copy is 5900 bases earlier.
+    let seed = genome[6600..6612].to_owned();
+    genome.replace_range(700..712, &seed);
+    let paths = [
+        write(dir.path(), "a.fna", &format!(">a\n{genome}\n")),
+        write(dir.path(), "b.fna", &format!(">b\n{genome}\n")),
+    ];
+    let (_, hits) = default(&paths);
+    let hit = hits.iter().find(|h| h.1 == 6600).unwrap();
+    assert_eq!(hit.3, 700);
+    assert!(hit.5 < hit.6);
+    let (summary, blocks) = blocks(&paths, &Params::default());
+    assert_eq!(blocks, [(0, 12000, "b".into(), 0, 12000, '+', 1000, 1000)]);
+    let chained = summary.cloud_stats.unwrap().chained;
+    assert_eq!(chained.over_genome.unwrap().match_rate, 1.0);
+}
+
+/// Issues #3 and #5: each match is in one block, and both sequences have exact positions.
+#[test]
+fn blocks_show_rearrangements() {
+    let dir = tempfile::tempdir().unwrap();
+    let g = random(48_000, 12);
+    let piece = |a: usize, b: usize| &g[a..b];
+    // 12000..24000 is inverted, and 36000..42000 is moved to another contig.
+    let target = format!(
+        ">x\n{}{}{}{}\n>y\n{}\n",
+        piece(0, 12_000),
+        reverse_complement(piece(12_000, 24_000)),
+        piece(24_000, 36_000),
+        piece(42_000, 48_000),
+        piece(36_000, 42_000)
+    );
+    let paths = [
+        write(dir.path(), "a.fna", &format!(">a\n{g}\n")),
+        write(dir.path(), "b.fna", &target),
+    ];
+    let row = |a, b, contig: &str, c, d, strand| {
+        let clouds = (b - a) as usize / 12;
+        (a, b, contig.into(), c, d, strand, clouds, clouds)
+    };
+    let expected: [BlockRow; 5] = [
+        row(0, 12_000, "x", 0, 12_000, '+'),
+        row(12_000, 24_000, "x", 12_000, 24_000, '-'),
+        row(24_000, 36_000, "x", 24_000, 36_000, '+'),
+        row(36_000, 42_000, "y", 0, 6_000, '+'),
+        row(42_000, 48_000, "x", 36_000, 42_000, '+'),
+    ];
+    let (summary, found) = blocks(&paths, &Params::default());
+    assert_eq!(found, expected);
+    let chained = summary.cloud_stats.unwrap().chained;
+    assert_eq!((chained.blocks, chained.covered), (5, Some(1.0)));
+}
+
+/// Issue #7: the k-mer of 13 clouds occurs once in the target.
+#[test]
+fn one_match_is_not_a_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let motif = "GCTTTCTTCTCT";
+    let (mut a, mut b) = (random(1200, 13), random(12_000, 14));
+    a.replace_range(540..696, &motif.repeat(13));
+    b.replace_range(6000..6012, motif);
+    let paths = [
+        write(dir.path(), "a.fna", &format!(">a\n{a}\n")),
+        write(dir.path(), "b.fna", &format!(">b\n{b}\n")),
+    ];
+    let (_, hits) = default(&paths);
+    assert_eq!((hits.len(), hits[0].5), (1, 13));
+    assert_eq!(blocks(&paths, &Params::default()).1, []);
+}
+
+/// With 12-mers alone, the diverged middle splits the block or ends it.
+#[test]
+fn blocks_cross_diverged_regions() {
+    let dir = tempfile::tempdir().unwrap();
+    let g = random(36_000, 15);
+    // One base in nine changes between 12000 and 24000, so no 12-mer is left there.
+    let mut copy = g.clone().into_bytes();
+    for b in copy[12_000..24_000].iter_mut().skip(3).step_by(9) {
+        *b = if *b == b'A' { b'C' } else { b'A' };
+    }
+    let copy = String::from_utf8(copy).unwrap();
+    for minus in [false, true] {
+        let target = if minus {
+            reverse_complement(&copy)
+        } else {
+            copy.clone()
+        };
+        let paths = [
+            write(dir.path(), "a.fna", &format!(">a\n{g}\n")),
+            write(dir.path(), "b.fna", &format!(">b\n{target}\n")),
+        ];
+        let (_, found) = blocks(&paths, &Params::default());
+        assert_eq!(found.len(), 1);
+        let b = &found[0];
+        assert_eq!((b.0, b.1, b.3, b.4), (0, 36_000, 0, 36_000));
+        assert_eq!((b.5 == '-', b.7), (minus, 3000));
+        assert!((2000..2010).contains(&b.6), "{}", b.6);
+    }
+}
+
+/// Copies of a tandem repeat match next to the main diagonal. Their blocks must not continue along it.
+#[test]
+fn repeats_do_not_duplicate_blocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut g = random(36_000, 16);
+    // Ten copies of 84 bases, so that a shift by one copy still leaves 63 matching clouds.
+    let unit = g[12_000..12_084].to_owned();
+    g.replace_range(12_000..12_840, &unit.repeat(10));
+    let mut copy = g.clone();
+    // The target has two copies less, so both ends of the repeat are aligned with different copies.
+    copy.replace_range(12_000..12_168, "");
+    let paths = [
+        write(dir.path(), "a.fna", &format!(">a\n{g}\n")),
+        write(dir.path(), "b.fna", &format!(">b\n{copy}\n")),
+    ];
+    let (_, found) = blocks(&paths, &Params::default());
+    let bases: i64 = found.iter().map(|b| b.1 - b.0).sum();
+    assert!(bases < 36_000 + 2 * 840, "{found:?}");
 }

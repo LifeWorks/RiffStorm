@@ -4,9 +4,11 @@
 //! A *cloud* is a set of k-mers (here only its seed), a *storm* is a run of adjacent
 //! non-overlapping clouds from a reference, and a *tempest* is all storms of a reference.
 
+pub mod chain;
 pub mod config;
 pub mod divergence;
 pub mod error;
+pub mod extend;
 pub mod io;
 pub mod kappa;
 pub mod kmer;

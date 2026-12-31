@@ -21,6 +21,8 @@ pub struct Contig {
     /// Every k-th k-mer: the candidates for cloud seeds. `None` if it is not all `ACGT`,
     /// which happens only in the default mode.
     pub seeds: Vec<Option<u64>>,
+    /// The sequence in upper case; empty in compat mode.
+    pub seq: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -193,6 +195,7 @@ fn add_contig(record: Record, k: usize, start: u32, occurrences: &mut Vec<(u64, 
         name: record.name,
         total: occurrences.len() - before,
         seeds,
+        seq: record.seq,
     }
 }
 
@@ -369,6 +372,7 @@ fn index_compat(name: String, data: &[u8], params: &Params, interner: &mut Inter
                 name: b.name,
                 total: b.total,
                 seeds: b.seeds,
+                seq: vec![],
             };
             (contig, PositionIndex::new(b.occurrences))
         })

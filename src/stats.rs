@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::chain::Blocks;
 use crate::config::Params;
 use crate::divergence::Divergence;
 use crate::kappa::{correct, Corrected};
@@ -72,6 +73,19 @@ pub struct CloudStats {
     pub over_storms: Option<Divergence>,
     /// Corrected for the threshold and for missing regions; absent without hits.
     pub corrected: Option<Corrected>,
+    pub chained: Chained,
+}
+
+/// Statistics of the collinear blocks. Each cloud counts once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Chained {
+    pub blocks: usize,
+    /// Fraction of the clouds that lie in blocks; absent without storms.
+    pub covered: Option<f64>,
+    /// Mean over the clouds in blocks; absent without blocks.
+    pub over_blocks: Option<Divergence>,
+    /// Mean over all clouds; absent without storms. Missing regions count as divergence.
+    pub over_genome: Option<Divergence>,
 }
 
 pub fn summarize_clouds(
@@ -79,6 +93,7 @@ pub fn summarize_clouds(
     unsearchable_storms: usize,
     masked_clouds: usize,
     hits: &[Hit],
+    blocks: &Blocks,
     significance: &Significance,
     params: &Params,
 ) -> CloudStats {
@@ -97,6 +112,8 @@ pub fn summarize_clouds(
         let squares: f64 = hits.iter().map(|h| (h.clouds as f64 - m).powi(2)).sum();
         squares / (hits.len() - 1) as f64
     });
+    let usable = storms.iter().map(Storm::usable_clouds).sum();
+    let matched = blocks.matched as f64;
     CloudStats {
         unsearchable_storms,
         masked_clouds,
@@ -109,5 +126,11 @@ pub fn summarize_clouds(
         over_hits: mean(sum_rates, hits.len()).map(|p| Divergence::new(p, k)),
         over_storms: mean(best.iter().sum(), storms.len()).map(|p| Divergence::new(p, k)),
         corrected: correct(storms, hits, significance, params),
+        chained: Chained {
+            blocks: blocks.blocks.len(),
+            covered: mean(blocks.covered as f64, usable),
+            over_blocks: mean(matched, blocks.covered).map(|p| Divergence::new(p, k)),
+            over_genome: mean(matched, usable).map(|p| Divergence::new(p, k)),
+        },
     }
 }

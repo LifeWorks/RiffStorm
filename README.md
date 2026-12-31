@@ -16,7 +16,8 @@ This writes one table of hits per pair of genomes, `summary.json`, and time and 
 corrects them. `--legacy-control hydroplane/control` reads the original's settings in either mode.
 See [differences](docs/DIFFERENCES.md), [known defects](docs/ISSUES.md) and
 [performance](docs/PERFORMANCE.md).
-How E-values and divergence are computed is in [statistics](docs/STATISTICS.md).
+How E-values and divergence are computed is in [statistics](docs/STATISTICS.md),
+and how collinear blocks are found in [blocks](docs/BLOCKS.md).
 
 # Hydroplane
 

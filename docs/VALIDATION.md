@@ -190,7 +190,142 @@ reference is absent from the target. In codon scenarios kappa is the CUD value, 
 - With indels, kappa is overestimated by 0.0014 to 0.0058 up to 0.10: k-mers broken by an indel count as
   divergence.
 
+## Blocks
+
+Measured on 2026-12-31 with `bench/validate_blocks.py`, `bench/short_kmers.py` and
+`bench/compare_minimap2.py`. The method is described in [BLOCKS.md](BLOCKS.md).
+
+| Criterion | Result |
+|---|---|
+| At least 95% of inversions and translocations found (kappa up to 0.1, at least 5 kb) | Met: 99% to 100% |
+| Median breakpoint error at most 1200 bases | Met: 6 to 20 bases |
+| No block with E < 0.01 on decoys | Met with default parameters. With other parameters 4 to 10 in 1308 comparisons, where up to 13 are expected |
+| Issue #1: all clouds match when a genome is compared with itself | Met: one block of 1,898,940 bases. This is `over_genome`; `over_storms` still depends on hits and is 0.9998 |
+
+### Rearrangements
+
+Genomes of 1.9 Mb, starting from random or real sequence, with 10 inversions and 10 translocations of 5 to
+50 kb; 20 genomes per row and starting sequence. "Varying" means that kappa differs along the genome, with
+indels. An event counts as found if blocks with E of at most 0.01 on the right strand and within 500 bases of the right diagonal
+cover at least half of it. Breakpoint errors are only measured for events found.
+
+| Start | Scenario | Kappa | Event | Found | Breakpoint error, median | 95% | Genome in blocks |
+|---|---|---|---|---|---|---|---|
+| random | uniform | 0.02 | inversion | 100.0% | 6 | 23 | 100.0% |
+| random | uniform | 0.02 | translocation | 100.0% | 7 | 23 | 100.0% |
+| random | uniform | 0.05 | translocation | 100.0% | 9 | 45 | 99.9% |
+| random | uniform | 0.05 | inversion | 100.0% | 10 | 41 | 99.9% |
+| random | uniform | 0.10 | inversion | 100.0% | 19 | 77 | 99.9% |
+| random | uniform | 0.10 | translocation | 100.0% | 19 | 89 | 99.9% |
+| random | uniform | 0.15 | translocation | 100.0% | 32 | 122 | 99.8% |
+| random | uniform | 0.15 | inversion | 100.0% | 35 | 133 | 99.8% |
+| random | uniform | 0.20 | translocation | 100.0% | 51 | 227 | 99.7% |
+| random | uniform | 0.20 | inversion | 100.0% | 50 | 203 | 99.7% |
+| random | uniform | 0.25 | inversion | 85.5% | 73 | 339 | 97.5% |
+| random | uniform | 0.25 | translocation | 86.5% | 72 | 314 | 97.5% |
+| random | varying, indels | 0.02 | inversion | 100.0% | 6 | 27 | 100.0% |
+| random | varying, indels | 0.02 | translocation | 100.0% | 7 | 27 | 100.0% |
+| random | varying, indels | 0.05 | inversion | 100.0% | 9 | 46 | 99.9% |
+| random | varying, indels | 0.05 | translocation | 100.0% | 9 | 45 | 99.9% |
+| random | varying, indels | 0.10 | inversion | 100.0% | 18 | 105 | 99.7% |
+| random | varying, indels | 0.10 | translocation | 99.0% | 20 | 136 | 99.7% |
+| random | varying, indels | 0.15 | inversion | 92.0% | 27 | 409 | 95.7% |
+| random | varying, indels | 0.15 | translocation | 95.5% | 28 | 505 | 95.7% |
+| random | varying, indels | 0.20 | inversion | 80.0% | 39 | 5556 | 83.4% |
+| random | varying, indels | 0.20 | translocation | 79.0% | 45 | 6816 | 83.4% |
+| random | varying, indels | 0.25 | translocation | 72.0% | 51 | 7603 | 70.3% |
+| random | varying, indels | 0.25 | inversion | 67.5% | 52 | 8535 | 70.3% |
+| real | uniform | 0.02 | translocation | 100.0% | 6 | 22 | 100.0% |
+| real | uniform | 0.02 | inversion | 100.0% | 7 | 27 | 100.0% |
+| real | uniform | 0.05 | inversion | 100.0% | 11 | 43 | 99.9% |
+| real | uniform | 0.05 | translocation | 100.0% | 11 | 48 | 99.9% |
+| real | uniform | 0.10 | inversion | 100.0% | 20 | 93 | 99.9% |
+| real | uniform | 0.10 | translocation | 100.0% | 19 | 70 | 99.9% |
+| real | uniform | 0.15 | inversion | 100.0% | 34 | 169 | 99.8% |
+| real | uniform | 0.15 | translocation | 100.0% | 34 | 151 | 99.8% |
+| real | uniform | 0.20 | translocation | 100.0% | 54 | 288 | 99.7% |
+| real | uniform | 0.20 | inversion | 100.0% | 58 | 263 | 99.7% |
+| real | uniform | 0.25 | inversion | 86.5% | 68 | 324 | 97.9% |
+| real | uniform | 0.25 | translocation | 89.5% | 70 | 360 | 97.9% |
+| real | varying, indels | 0.02 | translocation | 100.0% | 7 | 29 | 100.0% |
+| real | varying, indels | 0.02 | inversion | 100.0% | 6 | 29 | 100.0% |
+| real | varying, indels | 0.05 | inversion | 100.0% | 10 | 45 | 99.9% |
+| real | varying, indels | 0.05 | translocation | 100.0% | 11 | 52 | 99.9% |
+| real | varying, indels | 0.10 | translocation | 99.0% | 16 | 123 | 99.5% |
+| real | varying, indels | 0.10 | inversion | 99.0% | 18 | 122 | 99.5% |
+| real | varying, indels | 0.15 | inversion | 93.0% | 26 | 385 | 95.8% |
+| real | varying, indels | 0.15 | translocation | 94.0% | 26 | 262 | 95.8% |
+| real | varying, indels | 0.20 | inversion | 85.0% | 45 | 3953 | 85.5% |
+| real | varying, indels | 0.20 | translocation | 80.5% | 37 | 2925 | 85.5% |
+| real | varying, indels | 0.25 | translocation | 64.0% | 65 | 5608 | 70.2% |
+| real | varying, indels | 0.25 | inversion | 70.5% | 48 | 6826 | 70.2% |
+
+From a kappa of 0.15 on, varying divergence leaves events unfound or found only in part: the most diverged
+segments have no hits.
+
+What each step adds, for uniform divergence and a random starting sequence (inversions found, genome in
+blocks):
+
+| Kappa | Storms with hits only | And nearby storms | And extension with 8-mers |
+|---|---|---|---|
+| 0.10 | 100.0%, 99.3% | 100.0%, 99.8% | 100.0%, 99.9% |
+| 0.15 | 100.0%, 98.6% | 100.0%, 99.6% | 100.0%, 99.8% |
+| 0.20 | 93.0%, 88.9% | 100.0%, 98.9% | 100.0%, 99.7% |
+| 0.25 | 3.0%, 18.0% | 72.5%, 67.3% | 85.5%, 97.5% |
+
+### Choice of the shorter k-mer
+
+Fraction of homologous windows of 1200 bases that are recognised next to a known diagonal, in a band of 100
+bases, if at most 1% of windows in a reversed genome are. No indels / one indel per 20 substitutions:
+
+| Kappa | k = 6 | k = 7 | k = 8 | k = 9 | k = 10 | k = 12 |
+|---|---|---|---|---|---|---|
+| 0.20 | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% |
+| 0.25 | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% | 99% / 98% | 96% / 93% |
+| 0.30 | 100% / 99% | 100% / 98% | 100% / 94% | 97% / 90% | 86% / 69% | 74% / 69% |
+| 0.35 | 100% / 85% | 96% / 78% | 86% / 59% | 77% / 57% | 47% / 29% | 43% / 38% |
+| 0.40 | 92% / 38% | 77% / 34% | 48% / 18% | 40% / 22% | 17% / 7% | 20% / 14% |
+
+k = 6 and 7 find more, but need thresholds of 6 and 3 random matches; k = 8 was chosen as the more
+specific. Bands of 50 to 250 bases gave nearly the same result with k = 8, and 500 bases a worse one.
+
+### Decoys
+
+The reversed genomes as above, with 12 other reference genomes. Number of blocks in 1308 comparisons with an
+E-value up to the threshold; the expected number is at most 1308 times the threshold.
+
+| Parameters | 1e-6 | 0.0001 | 0.01 | 0.1 | 1 | 10 |
+|---|---|---|---|---|---|---|
+| default | 0 | 0 | 0 | 0 | 3 | 3 |
+| good_min 3 | 0 | 0 | 4 | 14 | 17 | 17 |
+| storm 20, boundary 240, good_min 3 | 0 | 1 | 5 | 15 | 18 | 18 |
+| storm 20, boundary 240, good_min 2 | 0 | 1 | 10 | 27 | 107 | 314 |
+
+E-values of blocks are upper bounds, so fewer random blocks than the threshold says are normal.
+
+### Comparison with minimap2
+
+Ten random pairs of real genomes, minimap2 2.31 with `-x asm20`. "Placed alike" is the fraction of the bases
+aligned by minimap2 that a block puts at the same place, within 200 bases plus the length difference of the
+block.
+
+| Reference | Target | Aligned by minimap2 | In blocks | Placed alike |
+|---|---|---|---|---|
+| GCA_017696175.1 | GCA_027359415.1 | 0.3% | 13.7% | 99.8% |
+| GCA_017644405.1 | GCA_027359415.1 | 0.3% | 17.7% | 99.7% |
+| GCA_000015705.1 | GCA_027359525.1 | 0.4% | 1.2% | 96.1% |
+| GCA_000760255.1 | GCA_017644605.2 | 0.1% | 10.7% | 96.7% |
+| GCA_017644645.1 | GCA_019324925.1 | 90.6% | 90.9% | 99.0% |
+| GCA_000759885.1 | GCA_017696015.1 | 86.7% | 90.8% | 99.1% |
+| GCA_017644485.1 | GCA_000760035.1 | 86.7% | 88.0% | 98.8% |
+| GCA_000015665.1 | GCA_019325115.1 | 29.9% | 82.4% | 99.6% |
+| GCA_003208055.1 | GCA_019325105.1 | 0.3% | 13.7% | 98.5% |
+| GCA_019324885.1 | GCA_027359575.1 | 0.4% | 14.4% | 99.5% |
+
+The larger share in blocks is expected, as `asm20` is meant for divergence up to a few percent. Whether the
+additional regions are all homologous has not been checked independently; the decoys suggest so.
+
 ## Not tested
 
 Real genome pairs with a known kappa (there are none), genomes other than *Prochlorococcus* as a source of
-decoys, values of k other than 12, and rearranged genomes.
+decoys, values of k other than 12, and the effect of rearrangements on the kappa estimates.

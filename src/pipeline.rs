@@ -6,11 +6,12 @@ use std::path::PathBuf;
 
 use rayon::prelude::*;
 
+use crate::chain::{find_blocks, Blocks};
 use crate::config::Params;
 use crate::io::{genome_name, read, read_compat, Genome, Index};
 use crate::kmer::Interner;
 use crate::matching::{find_hits, find_hits_compat, Hit};
-use crate::report::{hits_tsv, hits_tsv_compat, Comparison};
+use crate::report::{blocks_tsv, hits_tsv, hits_tsv_compat, Comparison};
 use crate::significance::Significance;
 use crate::stats::{summarize_clouds, summarize_compat};
 use crate::storm::{mask_frequent, seed_storms, seed_storms_compat, Storm};
@@ -84,9 +85,18 @@ pub struct Compared<'a> {
     pub hits: &'a [Hit],
     /// Only in the default mode.
     pub significance: Option<&'a Significance<'a>>,
+    /// Only in the default mode.
+    pub blocks: Option<&'a Blocks>,
+    k: usize,
 }
 
 impl Compared<'_> {
+    /// The table of collinear blocks, in the default mode.
+    pub fn blocks_tsv(&self) -> Option<String> {
+        self.blocks
+            .map(|b| blocks_tsv(self.reference, self.target, &b.blocks, self.k))
+    }
+
     /// The hits table in the format of the mode.
     pub fn hits_tsv(&self) -> String {
         match self.significance {
@@ -125,9 +135,9 @@ pub fn compare(
                 .par_iter()
                 .map(|target| {
                     let mut storms = Cow::from(&storms);
-                    let (hits, significance, cloud_stats) = match &target.index {
+                    let (hits, significance, blocks, cloud_stats) = match &target.index {
                         Index::Compat(index) => {
-                            (find_hits_compat(&storms, index, params), None, None)
+                            (find_hits_compat(&storms, index, params), None, None, None)
                         }
                         Index::Default(index) => {
                             let (mut unsearchable, mut masked) = (unsearchable, 0);
@@ -140,15 +150,24 @@ pub fn compare(
                             }
                             let hits = find_hits(&storms, index, params);
                             let significance = Significance::new(&storms, index, params);
+                            let blocks = find_blocks(
+                                [r, target],
+                                &storms,
+                                &hits,
+                                index,
+                                &significance,
+                                params,
+                            );
                             let stats = summarize_clouds(
                                 &storms,
                                 unsearchable,
                                 masked,
                                 &hits,
+                                &blocks,
                                 &significance,
                                 params,
                             );
-                            (hits, Some(significance), Some(stats))
+                            (hits, Some(significance), Some(blocks), Some(stats))
                         }
                     };
                     let compared = Compared {
@@ -165,6 +184,8 @@ pub fn compare(
                         storms: &storms,
                         hits: &hits,
                         significance: significance.as_ref(),
+                        blocks: blocks.as_ref(),
+                        k: params.k,
                     };
                     emit(&compared)?;
                     Ok(compared.summary)
