@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::divergence::Divergence;
 use crate::matching::Hit;
+use crate::storm::Storm;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stats {
@@ -39,5 +41,58 @@ pub fn summarize_compat(hits: &[Hit]) -> Stats {
         mean_matches: mean,
         variance_matches: (hits.len() > 1).then(|| population * n / (n - 1.0)),
         max_matches: max,
+    }
+}
+
+/// Statistics of the default mode, based on distinct clouds instead of matched positions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CloudStats {
+    /// Storms too short or ambiguous to have a hit; not included in any other number.
+    pub unsearchable_storms: usize,
+    pub storms_hit: usize,
+    /// Fraction of storms with at least one hit; absent without storms.
+    pub storms_hit_fraction: Option<f64>,
+    /// Absent without hits.
+    pub mean_clouds: Option<f64>,
+    /// Sample variance; absent for fewer than two hits.
+    pub variance_clouds: Option<f64>,
+    pub max_clouds: usize,
+    /// Mean over hits; absent without hits. Storms without a hit are ignored, so the
+    /// divergence is underestimated.
+    pub over_hits: Option<Divergence>,
+    /// Mean over storms of the best hit, counting 0 for storms without one; absent without
+    /// storms. Regions missing from the target count as divergence.
+    pub over_storms: Option<Divergence>,
+}
+
+pub fn summarize_clouds(
+    storms: &[Storm],
+    unsearchable_storms: usize,
+    hits: &[Hit],
+    k: usize,
+) -> CloudStats {
+    let mean = |sum: f64, n: usize| (n > 0).then(|| sum / n as f64);
+    let mut best = vec![0.0f64; storms.len()];
+    let mut sum_rates = 0.0;
+    for h in hits {
+        let rate = h.clouds as f64 / storms[h.storm].usable_clouds() as f64;
+        best[h.storm] = best[h.storm].max(rate);
+        sum_rates += rate;
+    }
+    let storms_hit = best.iter().filter(|&&b| b > 0.0).count();
+    let mean_clouds = mean(hits.iter().map(|h| h.clouds as f64).sum(), hits.len());
+    let variance_clouds = mean_clouds.filter(|_| hits.len() > 1).map(|m| {
+        let squares: f64 = hits.iter().map(|h| (h.clouds as f64 - m).powi(2)).sum();
+        squares / (hits.len() - 1) as f64
+    });
+    CloudStats {
+        unsearchable_storms,
+        storms_hit,
+        storms_hit_fraction: mean(storms_hit as f64, storms.len()),
+        mean_clouds,
+        variance_clouds,
+        max_clouds: hits.iter().map(|h| h.clouds).max().unwrap_or(0),
+        over_hits: mean(sum_rates, hits.len()).map(|p| Divergence::new(p, k)),
+        over_storms: mean(best.iter().sum(), storms.len()).map(|p| Divergence::new(p, k)),
     }
 }

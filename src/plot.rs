@@ -1,46 +1,77 @@
 //! SVG plots, drawn from the output files.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use plotters::prelude::*;
 
-use crate::report::Summary;
+use crate::report::{HitRow, Summary};
 use crate::{Error, Result};
 
 fn failed(path: &Path) -> impl Fn(DrawingAreaErrorKind<std::io::Error>) -> Error + '_ {
     move |e| Error::parse(path, e)
 }
 
-/// Draws target position, match count and hits per storm against reference position.
-pub fn hits(rows: &[[i64; 3]], out: &Path) -> Result<()> {
+/// Lays contigs end to end, in order of appearance in the table.
+///
+/// Tables do not contain contig lengths, so each contig extends to its last hit.
+fn offsets<'a>(positions: impl Iterator<Item = (&'a str, i64)>) -> HashMap<&'a str, i64> {
+    let mut lengths: Vec<(&str, i64)> = vec![];
+    let mut slots = HashMap::new();
+    for (name, pos) in positions {
+        let slot = *slots.entry(name).or_insert_with(|| {
+            lengths.push((name, 0));
+            lengths.len() - 1
+        });
+        lengths[slot].1 = lengths[slot].1.max(pos + 1);
+    }
+    let mut next = 0;
+    lengths
+        .into_iter()
+        .map(|(name, length)| {
+            next += length;
+            (name, next - length)
+        })
+        .collect()
+}
+
+/// Draws target position, matches and hits per storm against reference position.
+///
+/// Hits on the minus strand are red.
+pub fn hits(rows: &[HitRow], out: &Path) -> Result<()> {
     let fail = failed(out);
     let root = SVGBackend::new(out, (1000, 1500)).into_drawing_area();
     root.fill(&WHITE).map_err(&fail)?;
+    let refs = offsets(rows.iter().map(|r| (r.ref_contig.as_str(), r.ref_pos)));
+    let targets = offsets(
+        rows.iter()
+            .map(|r| (r.target_contig.as_str(), r.target_pos)),
+    );
+    let x = |r: &HitRow| refs[r.ref_contig.as_str()] + r.ref_pos;
     let mut per_storm = std::collections::BTreeMap::new();
     for r in rows {
-        *per_storm.entry(r[0]).or_insert(0) += 1;
+        *per_storm.entry(x(r)).or_insert(0) += 1;
     }
+    let of_rows = |y: &dyn Fn(&HitRow) -> i64| -> Vec<(i64, i64, bool)> {
+        rows.iter().map(|r| (x(r), y(r), r.minus)).collect()
+    };
     let panels = [
         (
             "Storm hit positions",
             "Target position",
-            rows.iter().map(|r| (r[0], r[1])).collect(),
+            of_rows(&|r| targets[r.target_contig.as_str()] + r.target_pos),
         ),
-        (
-            "Matches per hit",
-            "Matches",
-            rows.iter().map(|r| (r[0], r[2])).collect(),
-        ),
+        ("Matches per hit", "Matches", of_rows(&|r| r.score)),
         (
             "Hits per reference position",
             "Hits",
-            per_storm.into_iter().collect::<Vec<(i64, i64)>>(),
+            per_storm.into_iter().map(|(x, n)| (x, n, false)).collect(),
         ),
     ];
     for (area, (title, label, points)) in root.split_evenly((3, 1)).iter().zip(panels) {
-        let max = |f: fn(&(i64, i64)) -> i64| points.iter().map(f).max().unwrap_or(0).max(1);
+        let max_x = points.iter().map(|p| p.0).max().unwrap_or(0).max(1);
+        let max_y = points.iter().map(|p| p.1).max().unwrap_or(0).max(1);
         let min_y = points.iter().map(|p| p.1).min().unwrap_or(0).min(0);
-        let (max_x, max_y) = (max(|p| p.0), max(|p| p.1));
         let mut chart = ChartBuilder::on(area)
             .caption(title, ("sans-serif", 22))
             .margin(12)
@@ -55,17 +86,18 @@ pub fn hits(rows: &[[i64; 3]], out: &Path) -> Result<()> {
             .draw()
             .map_err(&fail)?;
         chart
-            .draw_series(
-                points
-                    .iter()
-                    .map(|&p| Circle::new(p, 2, BLUE.mix(0.6).filled())),
-            )
+            .draw_series(points.iter().map(|&(x, y, minus)| {
+                let colour = if minus { RED } else { BLUE };
+                Circle::new((x, y), 2, colour.mix(0.6).filled())
+            }))
             .map_err(&fail)?;
     }
     root.present().map_err(&fail)
 }
 
 /// Draws mean matches per hit for every reference (row) and target (column).
+///
+/// In the default mode, draws the match rate over hits in percent.
 pub fn heatmap(summary: &Summary, out: &Path) -> Result<()> {
     let fail = failed(out);
     let names = |f: fn(&crate::report::Comparison) -> &String| {
@@ -97,7 +129,14 @@ pub fn heatmap(summary: &Summary, out: &Path) -> Result<()> {
         let row = refs.iter().position(|n| **n == c.reference).unwrap_or(0) as i32;
         let col = targets.iter().position(|n| **n == c.target).unwrap_or(0) as i32;
         let (x, y) = (left + col * cell, top + row * cell);
-        let level = (c.stats.mean_matches / summary.params.storm_size as f64).clamp(0.0, 1.0);
+        let (value, full) = match &c.cloud_stats {
+            None => (c.stats.mean_matches, summary.params.storm_size as f64),
+            Some(s) => (
+                s.over_hits.as_ref().map_or(0.0, |d| 100.0 * d.match_rate),
+                100.0,
+            ),
+        };
+        let level = (value / full).clamp(0.0, 1.0);
         let shade = (255.0 * (1.0 - 0.8 * level)) as u8;
         root.draw(&Rectangle::new(
             [(x, y), (x + cell - 2, y + cell - 2)],
@@ -105,7 +144,7 @@ pub fn heatmap(summary: &Summary, out: &Path) -> Result<()> {
         ))
         .map_err(&fail)?;
         let ink = if level > 0.6 { &WHITE } else { &BLACK };
-        let label = format!("{:.1}", c.stats.mean_matches);
+        let label = format!("{value:.1}");
         root.draw_text(&label, &font.clone().color(ink), (x + 14, y + cell / 2 - 8))
             .map_err(&fail)?;
     }

@@ -36,6 +36,13 @@ impl Interner {
 
 /// Calls `f` with the id of each k-mer in `seq`, in order.
 pub fn for_each_kmer(seq: &[u8], k: usize, interner: &mut Interner, mut f: impl FnMut(u64)) {
+    scan(seq, k, |offset, code| {
+        f(code.unwrap_or_else(|| interner.id(&seq[offset..offset + k])))
+    });
+}
+
+/// Calls `f` with the offset and code of each k-mer; the code is `None` unless all bases are `ACGT`.
+pub fn scan(seq: &[u8], k: usize, mut f: impl FnMut(usize, Option<u64>)) {
     let mask = (1u64 << (2 * k)) - 1;
     let (mut code, mut valid) = (0u64, 0usize);
     for (i, &base) in seq.iter().enumerate() {
@@ -46,12 +53,27 @@ pub fn for_each_kmer(seq: &[u8], k: usize, interner: &mut Interner, mut f: impl 
             }
             None => valid = 0,
         }
-        if valid >= k {
-            f(code);
-        } else if i + 1 >= k {
-            f(interner.id(&seq[i + 1 - k..=i]));
+        if i + 1 >= k {
+            f(i + 1 - k, (valid >= k).then_some(code));
         }
     }
+}
+
+pub fn reverse_complement(mut code: u64, k: usize) -> u64 {
+    let mut out = 0;
+    for _ in 0..k {
+        out = out << 2 | (3 - (code & 3));
+        code >>= 2;
+    }
+    out
+}
+
+/// The bases of an encoded `ACGT` k-mer.
+pub fn decode(code: u64, k: usize) -> String {
+    (0..k)
+        .rev()
+        .map(|i| ['A', 'C', 'G', 'T'][(code >> (2 * i) & 3) as usize])
+        .collect()
 }
 
 /// Maps k-mers to positions using sorted arrays.
@@ -90,6 +112,14 @@ impl PositionIndex {
             Err(_) => &[],
         }
     }
+
+    /// Distinct k-mers in ascending order, with their positions.
+    pub fn iter(&self) -> impl Iterator<Item = (u64, &[i64])> {
+        self.kmers
+            .iter()
+            .zip(self.starts.windows(2))
+            .map(|(&kmer, w)| (kmer, &self.positions[w[0] as usize..w[1] as usize]))
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +142,15 @@ mod tests {
         assert_eq!(ids(b"NN", 2, &mut interner), [n[1]]);
         assert_ne!(ids(b"ac", 2, &mut interner), ids(b"AC", 2, &mut interner));
         assert!(ids(b"A", 2, &mut interner).is_empty());
+    }
+
+    #[test]
+    fn reverse_complements() {
+        let code = |s: &[u8]| ids(s, s.len(), &mut Interner::default())[0];
+        assert_eq!(reverse_complement(code(b"AACGT"), 5), code(b"ACGTT"));
+        assert_eq!(decode(code(b"AACGT"), 5), "AACGT");
+        let long = code(&[b'A'; MAX_K]);
+        assert_eq!(reverse_complement(long, MAX_K), code(&[b'T'; MAX_K]));
     }
 
     #[test]

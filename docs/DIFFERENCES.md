@@ -25,4 +25,39 @@ effect are listed on stderr. `factory` is not read; the original never read it e
 
 ## Default mode
 
-Not implemented yet.
+Checked by `tests/default.rs`, which first shows each defect in compat mode, and by
+`tests/naive_check.py`, which compares with a naive implementation on random genomes.
+
+| Original | Default mode | Test |
+|---|---|---|
+| Reverse-complement matches are not found | Both strands are searched separately, with a `strand` column | `reverse_complement_is_found`, `reversing_the_target_mirrors_the_hits` |
+| Reference positions are per contig, target positions run on through the file and lose k-1 at each contig; contigs are not named; row order is random | Contig names and 0-based positions within the contig, for both genomes; rows are sorted by reference position, target contig, target position and strand | `coordinates_are_local_to_each_contig` |
+| Lines of 64 KiB or more end the file silently | No limit | `long_lines_are_read` |
+| Lower-case bases do not match upper case | Case is ignored | `lower_case_matches` |
+| k-mers with N match each other | k-mers with anything but ACGT never match and do not count in match rates; a warning gives the number of such bases | `runs_of_n_do_not_match` |
+| A single hit makes the variance NaN and the JSON empty | Undefined values are `null` | `a_single_hit_has_a_summary` |
+| Lines shorter than k shift positions | Line breaks have no effect | `lines_shorter_than_k_do_not_shift_positions` |
+| kcounts and pcounts contain only a header | Optional: `--kmer-counts`, `--kmer-positions`, `--kmer-min`; k-mers are counted on the given strand | `kmer_files_have_contents` |
+| `firstseq` is compared again if the search also finds it | Compared once | `real_genomes_end_to_end` |
+| The match count includes every position, so repeats inflate it | `clouds` counts distinct clouds, and `good_min` applies to it; the original count is kept as `matchcount` and in `mean_matches`, `variance_matches` and `max_matches` | `repeats_do_not_inflate_the_score` |
+| The proportion of storms hit counts distinct reference positions, which contigs share | `storms_hit` counts storms | `coordinates_are_local_to_each_contig` |
+| Mean over hits only | `over_hits` and `over_storms` (best hit per storm, 0 without one), each with kappa for uniform (`kappa_ud`) and codon-dominated (`kappa_cud`) divergence | `reproduces_the_values_in_the_paper`, `tests/naive_check.py` |
+| The last k-mer of a contig is not used; the seed of a short last storm is off centre and part of the storm is not searched | All k-mers are used and the seed is the middle cloud | `default_seed_is_in_the_middle` |
+| Malformed input and settings that cannot give hits are accepted | Error | `malformed_input_is_an_error`, `bad_input_and_settings_are_errors` |
+| FASTQ: the line after a line starting with `@`, even if that is a quality line | Strict four-line records | `fastq_records` |
+
+Storms that could never have a hit (fewer than `good_min` usable clouds, or none near the seed) are
+not counted in `storms`; their number is `unsearchable_storms`.
+
+### Known limitations
+
+These come from the original algorithm and are unchanged:
+
+- The first match found fixes a hit's position. If the seed k-mer also occurs up to `boundary`
+  before the true position, the hit is placed there and clouds beyond `boundary` are missed. In the
+  self-comparisons of the two test genomes this affects 1 of 3119 storms (65 of 100 clouds found).
+- A match can count in several overlapping hits.
+- `target_pos` is the position of the first match, which can be up to `extend_to_side` clouds from
+  the cloud at `ref_pos`.
+- Kappa from `over_hits` ignores storms without a hit, and kappa from `over_storms` counts regions
+  missing from the target as divergence. The bias has not been measured yet.

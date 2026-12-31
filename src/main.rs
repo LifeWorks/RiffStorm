@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand};
 use riffstorm::config::{Config, Format};
@@ -20,7 +21,7 @@ enum Command {
     Run(RunArgs),
     /// Draw a hit table (three panels) as SVG.
     PlotHits { hits: PathBuf, out: PathBuf },
-    /// Draw mean matches per hit from summary.json as an SVG heatmap.
+    /// Draw mean matches per hit (or, in the default mode, the match rate in %) from summary.json as an SVG heatmap.
     PlotHeatmap { summary: PathBuf, out: PathBuf },
 }
 
@@ -35,7 +36,7 @@ struct RunArgs {
     #[arg(long, conflicts_with = "legacy_control")]
     config: Option<PathBuf>,
     /// Hydroplane control file.
-    #[arg(long, requires = "compat")]
+    #[arg(long)]
     legacy_control: Option<PathBuf>,
     /// Hydroplane mode file [default: `mode` next to the control file].
     #[arg(long, requires = "legacy_control")]
@@ -59,6 +60,15 @@ struct RunArgs {
     /// Input is FASTQ rather than FASTA.
     #[arg(long)]
     fastq: bool,
+    /// Also write the k-mer counts of each genome.
+    #[arg(long, conflicts_with = "compat")]
+    kmer_counts: bool,
+    /// Also write the k-mer counts and positions of each genome.
+    #[arg(long, conflicts_with = "compat")]
+    kmer_positions: bool,
+    /// Leave out k-mers with a lower count from these files.
+    #[arg(long, default_value_t = 1)]
+    kmer_min: usize,
 }
 
 fn main() -> ExitCode {
@@ -81,11 +91,6 @@ fn main() -> ExitCode {
 }
 
 fn run(args: RunArgs) -> Result<()> {
-    if !args.compat {
-        return Err(Error::Invalid(
-            "the corrected default mode is not implemented yet; use --compat".into(),
-        ));
-    }
     let mut config = if let Some(control) = &args.legacy_control {
         let mode = args
             .legacy_mode
@@ -116,16 +121,40 @@ fn run(args: RunArgs) -> Result<()> {
         .ok_or_else(|| Error::Invalid("no output directory; use --out-dir".into()))?;
     std::fs::create_dir_all(&out).map_err(Error::io(&out))?;
 
+    let compat = args.compat;
+    let start = Instant::now();
+    let genomes = pipeline::load(&config.genomes, &config.params, compat)?;
+    let indexing = start.elapsed();
+    for g in &genomes {
+        for w in &g.warnings {
+            eprintln!("warning: {}: {w}", g.name);
+        }
+        for (wanted, positions, suffix) in [
+            (args.kmer_counts, false, "kcounts"),
+            (args.kmer_positions, true, "pcounts"),
+        ] {
+            if wanted {
+                let file = out.join(format!("{}.{suffix}.tsv", g.name));
+                report::write_kmers(&file, g, config.params.k, args.kmer_min, positions)?;
+            }
+        }
+    }
+
     let mut comparisons = vec![];
-    let timings = pipeline::run_compat(
-        &config.genomes,
+    let matching = pipeline::compare(
+        &genomes,
         args.reference.as_deref(),
         &config.params,
-        |w| eprintln!("warning: {w}"),
-        |c, storms, hits| {
-            let file = out.join(format!("{}__{}.hits.tsv", c.reference, c.target));
-            report::write(&file, &report::hits_tsv(storms, hits))?;
-            comparisons.push(c);
+        compat,
+        |c| {
+            let names = format!("{}__{}", c.reference.name, c.target.name);
+            let table = if compat {
+                report::hits_tsv_compat(c.storms, c.hits)
+            } else {
+                report::hits_tsv(c.reference, c.target, c.storms, c.hits)
+            };
+            report::write(&out.join(names + ".hits.tsv"), &table)?;
+            comparisons.push(c.summary);
             Ok(())
         },
     )?;
@@ -134,15 +163,15 @@ fn run(args: RunArgs) -> Result<()> {
         &out.join("summary.json"),
         &Summary {
             version: env!("CARGO_PKG_VERSION").into(),
-            compat: true,
+            compat,
             params: config.params,
             comparisons,
         },
     )?;
     eprintln!(
         "{n} comparisons; indexing {:.2?}, matching {:.2?}; results in {}",
-        timings.index,
-        timings.matching,
+        indexing,
+        matching,
         out.display()
     );
     Ok(())

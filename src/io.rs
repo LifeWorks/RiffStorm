@@ -1,9 +1,10 @@
 //! Reading sequence files into k-mer indexes.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::config::{Format, Params};
-use crate::kmer::{for_each_kmer, Interner, PositionIndex};
+use crate::kmer::{for_each_kmer, scan, Interner, PositionIndex};
 use crate::{Error, Result};
 
 /// Go's `bufio.Scanner` stops at the first line of this many bytes or more.
@@ -14,8 +15,9 @@ pub struct Contig {
     pub name: String,
     /// Number of k-mers.
     pub total: usize,
-    /// Every k-th k-mer: the candidates for cloud seeds.
-    pub seeds: Vec<u64>,
+    /// Every k-th k-mer: the candidates for cloud seeds. `None` if it is not all `ACGT`,
+    /// which happens only in the default mode.
+    pub seeds: Vec<Option<u64>>,
     pub index: PositionIndex,
 }
 
@@ -25,7 +27,7 @@ pub struct Genome {
     pub name: String,
     pub sequence_length: usize,
     pub contigs: Vec<Contig>,
-    /// Problems the original program would have hidden.
+    /// Problems the original program would have hidden, and input that cannot be used.
     pub warnings: Vec<String>,
 }
 
@@ -33,6 +35,159 @@ pub fn genome_name(path: &Path) -> Result<String> {
     path.file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .ok_or_else(|| Error::parse(path, "not a file name"))
+}
+
+/// Reads and indexes a genome. Positions are 0-based offsets within each contig.
+///
+/// Bases may be in either case. K-mers with anything but `ACGT` are left out.
+pub fn read(path: &Path, params: &Params) -> Result<Genome> {
+    let data = std::fs::read(path).map_err(Error::io(path))?;
+    let records = match params.format {
+        Format::Fasta => parse_fasta(&data),
+        Format::Fastq => parse_fastq(&data),
+    }
+    .map_err(|message| Error::parse(path, message))?;
+    if records.is_empty() {
+        return Err(Error::parse(path, "no sequences"));
+    }
+    let mut warnings = vec![];
+    let mut names = HashSet::new();
+    let repeated = records.iter().filter(|r| !names.insert(&r.name)).count();
+    if repeated > 0 {
+        let message = format!("{repeated} sequences repeat the name of an earlier one");
+        // Paired reads often share names; contigs must not, or coordinates are ambiguous.
+        match params.format {
+            Format::Fasta => return Err(Error::parse(path, message)),
+            Format::Fastq => warnings.push(message),
+        }
+    }
+    let length = records.iter().map(|r| r.seq.len()).sum();
+    let short = records.iter().filter(|r| r.seq.len() < params.k).count();
+    if short > 0 {
+        warnings.push(format!("{short} sequences are shorter than k"));
+    }
+    let other = |r: &Record| r.seq.iter().filter(|b| !b"ACGT".contains(b)).count();
+    let other: usize = records.iter().map(other).sum();
+    if other > 0 {
+        warnings.push(format!(
+            "{other} of {length} bases are not ACGT; k-mers containing them are not used"
+        ));
+    }
+    Ok(Genome {
+        name: genome_name(path)?,
+        sequence_length: length,
+        contigs: records
+            .into_iter()
+            .map(|r| index_record(r, params.k))
+            .collect(),
+        warnings,
+    })
+}
+
+struct Record {
+    name: String,
+    /// Upper case.
+    seq: Vec<u8>,
+}
+
+fn index_record(record: Record, k: usize) -> Contig {
+    let mut seeds = vec![];
+    let mut occurrences = vec![];
+    scan(&record.seq, k, |offset, code| {
+        if offset.is_multiple_of(k) {
+            seeds.push(code);
+        }
+        if let Some(code) = code {
+            occurrences.push((code, offset as i64));
+        }
+    });
+    Contig {
+        name: record.name,
+        total: occurrences.len(),
+        seeds,
+        index: PositionIndex::new(occurrences),
+    }
+}
+
+/// The name is the header up to the first white space.
+fn record_name(header: &[u8], line: usize) -> std::result::Result<String, String> {
+    let header = String::from_utf8_lossy(header);
+    match header.split_whitespace().next() {
+        Some(name) if !header.starts_with(char::is_whitespace) => Ok(name.to_owned()),
+        _ => Err(format!("line {line}: sequence without a name")),
+    }
+}
+
+fn add_bases(seq: &mut Vec<u8>, line: &[u8], number: usize) -> std::result::Result<(), String> {
+    for &b in line {
+        if b.is_ascii_alphabetic() || b == b'-' || b == b'*' {
+            seq.push(b.to_ascii_uppercase());
+        } else if !b.is_ascii_whitespace() {
+            return Err(format!(
+                "line {number}: unexpected {:?} in a sequence",
+                char::from(b)
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn parse_fasta(data: &[u8]) -> std::result::Result<Vec<Record>, String> {
+    let mut records: Vec<Record> = vec![];
+    for (i, line) in data.split(|&b| b == b'\n').enumerate() {
+        if let Some(header) = line.strip_prefix(b">") {
+            records.push(Record {
+                name: record_name(header, i + 1)?,
+                seq: vec![],
+            });
+        } else if let Some(record) = records.last_mut() {
+            add_bases(&mut record.seq, line, i + 1)?;
+        } else if !line.trim_ascii().is_empty() {
+            return Err(format!("line {}: expected a line starting with >", i + 1));
+        }
+    }
+    Ok(records)
+}
+
+/// Reads records of exactly four lines.
+fn parse_fastq(data: &[u8]) -> std::result::Result<Vec<Record>, String> {
+    let mut records = vec![];
+    let mut lines = data
+        .split(|&b| b == b'\n')
+        .map(<[u8]>::trim_ascii_end)
+        .enumerate();
+    while let Some((i, line)) = lines.next() {
+        if line.is_empty() {
+            continue;
+        }
+        let number = i + 1;
+        let header = line
+            .strip_prefix(b"@")
+            .ok_or_else(|| format!("line {number}: expected a line starting with @"))?;
+        let mut next = || lines.next().map(|l| l.1);
+        let (Some(bases), Some(plus), Some(quality)) = (next(), next(), next()) else {
+            return Err(format!("line {number}: incomplete record"));
+        };
+        if !plus.starts_with(b"+") {
+            return Err(format!(
+                "line {}: expected a line starting with +",
+                number + 2
+            ));
+        }
+        if quality.len() != bases.len() {
+            return Err(format!(
+                "line {}: quality and sequence lengths differ",
+                number + 3
+            ));
+        }
+        let mut seq = vec![];
+        add_bases(&mut seq, bases, number + 1)?;
+        records.push(Record {
+            name: record_name(header, number)?,
+            seq,
+        });
+    }
+    Ok(records)
 }
 
 /// Reads and indexes a genome exactly as Hydroplane does.
@@ -45,7 +200,7 @@ pub fn read_compat(path: &Path, params: &Params, interner: &mut Interner) -> Res
 struct Builder {
     name: String,
     total: usize,
-    seeds: Vec<u64>,
+    seeds: Vec<Option<u64>>,
     occurrences: Vec<(u64, i64)>,
 }
 
@@ -107,7 +262,7 @@ fn index_compat(name: String, data: &[u8], params: &Params, interner: &mut Inter
         let mut at = position;
         for_each_kmer(&seq, k, interner, |kmer| {
             if contig.total.is_multiple_of(k) {
-                contig.seeds.push(kmer);
+                contig.seeds.push(Some(kmer));
             }
             contig.occurrences.push((kmer, at));
             contig.total += 1;
@@ -195,6 +350,46 @@ mod tests {
         let cut = index(&line(GO_LINE_LIMIT), 4, Format::Fasta);
         assert_eq!(cut.warnings.len(), 1);
         assert_eq!(cut.sequence_length, 4);
+    }
+
+    #[test]
+    fn fasta_records() {
+        let r = parse_fasta(b"\n>a desc\r\nacg\r\n\r\nTN\n>b\n").unwrap();
+        assert_eq!(
+            (r[0].name.as_str(), r[0].seq.as_slice()),
+            ("a", &b"ACGTN"[..])
+        );
+        assert_eq!((r[1].name.as_str(), r[1].seq.len()), ("b", 0));
+    }
+
+    #[test]
+    fn malformed_input_is_an_error() {
+        for (text, message) in [
+            ("ACGT\n>a\n", "line 1"),
+            (">a\nAC@T\n", "line 2"),
+            ("> \nACGT\n", "line 1"),
+        ] {
+            let e = parse_fasta(text.as_bytes()).err().unwrap();
+            assert!(e.contains(message), "{e}");
+        }
+        for (text, message) in [
+            ("@a\nACGT\n", "incomplete record"),
+            ("@a\nACGT\n+\nIII\n", "line 4"),
+            ("@a\nACGT\nACGT\n+\nIIIIIIII\n", "line 3"),
+        ] {
+            let e = parse_fastq(text.as_bytes()).err().unwrap();
+            assert!(e.contains(message), "{e}");
+        }
+    }
+
+    #[test]
+    fn fastq_records() {
+        let r = parse_fastq(b"@a 1\nACgt\n+a\n@@@@\n@b\nA\n+\nI").unwrap();
+        assert_eq!(
+            (r[0].name.as_str(), r[0].seq.as_slice()),
+            ("a", &b"ACGT"[..])
+        );
+        assert_eq!(r[1].name, "b");
     }
 
     #[test]

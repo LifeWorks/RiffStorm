@@ -5,6 +5,7 @@
 //! non-overlapping clouds from a reference, and a *tempest* is all storms of a reference.
 
 pub mod config;
+pub mod divergence;
 pub mod error;
 pub mod io;
 pub mod kmer;

@@ -1,18 +1,23 @@
 //! Output files: one TSV of hits per comparison and a JSON summary per run.
 
-use std::fs;
-use std::io::Write;
+use std::collections::BTreeMap;
+use std::io::{BufWriter, Write};
 use std::path::Path;
+use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
 use crate::config::Params;
+use crate::io::Genome;
+use crate::kmer::decode;
 use crate::matching::Hit;
-use crate::stats::Stats;
+use crate::stats::{CloudStats, Stats};
 use crate::storm::Storm;
 use crate::{Error, Result};
 
-pub const HITS_HEADER: &str = "refloc\ttargetloc\tmatchcount";
+pub const COMPAT_HITS_HEADER: &str = "refloc\ttargetloc\tmatchcount";
+pub const HITS_HEADER: &str =
+    "ref_contig\tref_pos\ttarget_contig\ttarget_pos\tstrand\tclouds\tstorm_clouds\tmatchcount";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -30,11 +35,14 @@ pub struct Comparison {
     pub storms: usize,
     #[serde(flatten)]
     pub stats: Stats,
+    /// Only in the default mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_stats: Option<CloudStats>,
 }
 
 /// Formats hits like the original's Stormhits table, without its trailing blank line.
-pub fn hits_tsv(storms: &[Storm], hits: &[Hit]) -> String {
-    let mut out = format!("{HITS_HEADER}\n");
+pub fn hits_tsv_compat(storms: &[Storm], hits: &[Hit]) -> String {
+    let mut out = format!("{COMPAT_HITS_HEADER}\n");
     for h in hits {
         out += &format!(
             "{}\t{}\t{}\n",
@@ -44,21 +52,117 @@ pub fn hits_tsv(storms: &[Storm], hits: &[Hit]) -> String {
     out
 }
 
-/// Reads `(refloc, targetloc, matchcount)` rows.
-pub fn read_hits_tsv(path: &Path) -> Result<Vec<[i64; 3]>> {
+/// One row per hit. `storm_clouds` is the number of clouds that could match.
+pub fn hits_tsv(reference: &Genome, target: &Genome, storms: &[Storm], hits: &[Hit]) -> String {
+    let mut out = format!("{HITS_HEADER}\n");
+    for h in hits {
+        let storm = &storms[h.storm];
+        out += &format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            reference.contigs[storm.contig].name,
+            storm.ref_pos,
+            target.contigs[h.contig].name,
+            h.location,
+            h.strand,
+            h.clouds,
+            storm.usable_clouds(),
+            h.matches
+        );
+    }
+    out
+}
+
+/// A row of a hits table, for plotting.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HitRow {
+    pub ref_contig: String,
+    pub ref_pos: i64,
+    pub target_contig: String,
+    pub target_pos: i64,
+    pub minus: bool,
+    /// Distinct clouds, or the match count in a compat table.
+    pub score: i64,
+}
+
+/// Reads either kind of hits table. Contig names are empty in compat tables.
+pub fn read_hits_tsv(path: &Path) -> Result<Vec<HitRow>> {
     let text = fs::read_to_string(path).map_err(Error::io(path))?;
     let mut lines = text.lines();
-    if lines.next() != Some(HITS_HEADER) {
-        return Err(Error::parse(path, "not a hits table"));
-    }
+    let compat = match lines.next() {
+        Some(COMPAT_HITS_HEADER) => true,
+        Some(HITS_HEADER) => false,
+        _ => return Err(Error::parse(path, "not a hits table")),
+    };
+    let parse = |line: &str| {
+        let f: Vec<&str> = line.split('\t').collect();
+        let number = |i: usize| f[i].parse().ok();
+        match (compat, f.len()) {
+            (true, 3) => Some(HitRow {
+                ref_contig: String::new(),
+                ref_pos: number(0)?,
+                target_contig: String::new(),
+                target_pos: number(1)?,
+                minus: false,
+                score: number(2)?,
+            }),
+            (false, 8) => Some(HitRow {
+                ref_contig: f[0].into(),
+                ref_pos: number(1)?,
+                target_contig: f[2].into(),
+                target_pos: number(3)?,
+                minus: f[4] == "-",
+                score: number(5)?,
+            }),
+            _ => None,
+        }
+    };
     lines
         .enumerate()
         .map(|(i, line)| {
-            let row: Vec<i64> = line.split('\t').filter_map(|f| f.parse().ok()).collect();
-            row.try_into()
-                .map_err(|_| Error::parse(path, format!("line {}: expected 3 integers", i + 2)))
+            parse(line).ok_or_else(|| Error::parse(path, format!("line {}: bad row", i + 2)))
         })
         .collect()
+}
+
+/// Writes every k-mer on the given strand that occurs at least `min` times.
+///
+/// With `positions`, adds a column of comma-separated `contig:offset`.
+pub fn write_kmers(
+    path: &Path,
+    genome: &Genome,
+    k: usize,
+    min: usize,
+    positions: bool,
+) -> Result<()> {
+    let mut kmers: BTreeMap<u64, Vec<(&str, &[i64])>> = BTreeMap::new();
+    for c in &genome.contigs {
+        for (kmer, at) in c.index.iter() {
+            kmers.entry(kmer).or_default().push((&c.name, at));
+        }
+    }
+    let write = || -> io::Result<()> {
+        let mut out = BufWriter::new(fs::File::create(path)?);
+        let header = if positions { "\tpositions" } else { "" };
+        writeln!(out, "kmer\tcount{header}")?;
+        for (kmer, places) in &kmers {
+            let count: usize = places.iter().map(|p| p.1.len()).sum();
+            if count < min {
+                continue;
+            }
+            write!(out, "{}\t{count}", decode(*kmer, k))?;
+            if positions {
+                let all = places
+                    .iter()
+                    .flat_map(|(name, at)| at.iter().map(move |p| (name, p)));
+                for (i, (name, p)) in all.enumerate() {
+                    write!(out, "{}{name}:{p}", if i == 0 { '\t' } else { ',' })?;
+                }
+            }
+            writeln!(out)?;
+        }
+        out.flush()
+    };
+    write().map_err(Error::io(path))
 }
 
 pub fn read_summary(path: &Path) -> Result<Summary> {

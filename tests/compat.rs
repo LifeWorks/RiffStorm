@@ -44,47 +44,44 @@ fn check(case: &str, inputs: PathBuf, params: Params) {
     let genomes = fna_files(&inputs);
     assert_eq!(genomes.len(), 2, "{case}");
     let mut compared = 0;
-    pipeline::run_compat(
-        &genomes,
-        None,
-        &params,
-        |_| {},
-        |c, storms, hits| {
-            let label = format!("{case}: {} vs {}", c.reference, c.target);
-            let file = golden.join(format!("{}__{}.tsv", c.reference, c.target));
-            let expected = std::fs::read_to_string(file).unwrap();
-            let sort = case == "multicontig";
-            assert!(
-                lines(&report::hits_tsv(storms, hits), sort) == lines(&expected, sort),
-                "{label}: hits differ"
-            );
-            match &stats[&c.reference] {
-                // The original lost its summary because some variance was NaN.
-                Value::Null => assert_eq!(c.stats.variance_matches.is_none(), c.stats.hits == 1),
-                by_target => {
-                    let want = &by_target[&c.target];
-                    let float = |name: &str| want[name].as_f64().unwrap();
-                    assert_eq!(c.storms as f64, float("StormCount"), "{label}");
-                    assert_eq!(c.target_length as f64, float("SequenceLength"), "{label}");
-                    assert_eq!(c.stats.hits as f64, float("NumberOfMatchPoints"), "{label}");
-                    assert_eq!(
-                        c.stats.max_matches as f64,
-                        float("MaxMatchScore"),
-                        "{label}"
-                    );
-                    // Exact: the same operations in the same order.
-                    assert_eq!(c.stats.mean_matches, float("MeanMatchScore"), "{label}");
-                    assert_eq!(
-                        c.stats.variance_matches,
-                        Some(float("VarianceMatchScore")),
-                        "{label}"
-                    );
-                }
+    let genomes = pipeline::load(&genomes, &params, true).unwrap();
+    pipeline::compare(&genomes, None, &params, true, |result| {
+        let c = result.summary;
+        let label = format!("{case}: {} vs {}", c.reference, c.target);
+        let file = golden.join(format!("{}__{}.tsv", c.reference, c.target));
+        let expected = std::fs::read_to_string(file).unwrap();
+        let sort = case == "multicontig";
+        assert!(
+            lines(&report::hits_tsv_compat(result.storms, result.hits), sort)
+                == lines(&expected, sort),
+            "{label}: hits differ"
+        );
+        match &stats[&c.reference] {
+            // The original lost its summary because some variance was NaN.
+            Value::Null => assert_eq!(c.stats.variance_matches.is_none(), c.stats.hits == 1),
+            by_target => {
+                let want = &by_target[&c.target];
+                let float = |name: &str| want[name].as_f64().unwrap();
+                assert_eq!(c.storms as f64, float("StormCount"), "{label}");
+                assert_eq!(c.target_length as f64, float("SequenceLength"), "{label}");
+                assert_eq!(c.stats.hits as f64, float("NumberOfMatchPoints"), "{label}");
+                assert_eq!(
+                    c.stats.max_matches as f64,
+                    float("MaxMatchScore"),
+                    "{label}"
+                );
+                // Exact: the same operations in the same order.
+                assert_eq!(c.stats.mean_matches, float("MeanMatchScore"), "{label}");
+                assert_eq!(
+                    c.stats.variance_matches,
+                    Some(float("VarianceMatchScore")),
+                    "{label}"
+                );
             }
-            compared += 1;
-            Ok(())
-        },
-    )
+        }
+        compared += 1;
+        Ok(())
+    })
     .unwrap();
     assert_eq!(compared, 4, "{case}");
 }
@@ -213,7 +210,6 @@ fn toml_config_and_errors() {
     assert!(!dir.path().join("out/GCA_tgt__GCA_ref.hits.tsv").exists());
 
     for (args, message) in [
-        (vec!["run", "--config", c], "not implemented"),
         (
             vec!["run", "--compat", "--config", c, "--ref", "nope"],
             "not among",

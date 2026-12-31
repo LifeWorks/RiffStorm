@@ -56,6 +56,24 @@ impl Params {
         }
         Ok(())
     }
+
+    /// Also rejects settings with which the default mode could never report a hit.
+    pub fn validate_default(&self) -> Result<()> {
+        self.validate()?;
+        if self.boundary < 1 {
+            return Err(Error::Invalid("boundary must be at least 1".into()));
+        }
+        if self.extend_to_side < 0 {
+            return Err(Error::Invalid("extend_to_side must not be negative".into()));
+        }
+        if !(1..=self.storm_size).contains(&self.good_min) {
+            return Err(Error::Invalid(format!(
+                "good_min must be between 1 and storm_size ({}), got {}",
+                self.storm_size, self.good_min
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Contents of a TOML configuration file. Relative paths are relative to that file.

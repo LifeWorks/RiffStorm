@@ -4,12 +4,15 @@ A Rust rewrite of [Hydroplane](https://github.com/NWBRaVE/Hydroplane), in progre
 code is kept in this repository, and its README follows below.
 
     cargo build --release
-    target/release/riffstorm run --compat --out-dir output genome1.fna genome2.fna
-    target/release/riffstorm run --compat --legacy-control hydroplane/control --out-dir output
+    target/release/riffstorm run --out-dir output genome1.fna genome2.fna
+    target/release/riffstorm plot-hits output/genome1__genome2.hits.tsv hits.svg
     target/release/riffstorm plot-heatmap output/summary.json heatmap.svg
 
-`--compat` reproduces the original's hits and statistics, including its known bugs: for example, it
-does not find reverse-complement matches. It is currently the only mode.
+This writes one table of hits per pair of genomes and `summary.json`. With `--ref NAME`, only that
+genome is the reference.
+
+`--compat` reproduces the original's hits and statistics, including its known bugs; the default mode
+corrects them. `--legacy-control hydroplane/control` reads the original's settings in either mode.
 See [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
 
 # Hydroplane
