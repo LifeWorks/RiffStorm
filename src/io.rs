@@ -1,7 +1,10 @@
 //! Reading sequence files into k-mer indexes.
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::Path;
+
+use flate2::read::MultiGzDecoder;
 
 use crate::config::{Format, Params};
 use crate::kmer::{for_each_kmer, scan, Interner, PositionIndex};
@@ -13,12 +16,33 @@ const GO_LINE_LIMIT: usize = 64 * 1024;
 #[derive(Debug)]
 pub struct Contig {
     pub name: String,
-    /// Number of k-mers.
+    /// Number of usable k-mers.
     pub total: usize,
     /// Every k-th k-mer: the candidates for cloud seeds. `None` if it is not all `ACGT`,
     /// which happens only in the default mode.
     pub seeds: Vec<Option<u64>>,
-    pub index: PositionIndex,
+}
+
+#[derive(Debug)]
+pub enum Index {
+    Default(GenomeIndex),
+    /// One index per contig, with the original's positions.
+    Compat(Vec<PositionIndex<i64>>),
+}
+
+/// Positions in the concatenation of all contigs, in file order.
+#[derive(Debug)]
+pub struct GenomeIndex {
+    pub positions: PositionIndex<u32>,
+    /// Where each contig starts, followed by the total length.
+    pub starts: Vec<u32>,
+}
+
+impl GenomeIndex {
+    /// The contig that contains a position.
+    pub fn contig(&self, position: u32) -> usize {
+        self.starts.partition_point(|&s| s <= position) - 1
+    }
 }
 
 #[derive(Debug)]
@@ -27,26 +51,47 @@ pub struct Genome {
     pub name: String,
     pub sequence_length: usize,
     pub contigs: Vec<Contig>,
+    pub index: Index,
     /// Problems the original program would have hidden, and input that cannot be used.
     pub warnings: Vec<String>,
 }
 
+/// The file name without `.gz` and without its extension.
 pub fn genome_name(path: &Path) -> Result<String> {
-    path.file_stem()
+    let unzipped = match path.extension() {
+        Some(e) if e == "gz" => path.with_extension(""),
+        _ => path.to_owned(),
+    };
+    unzipped
+        .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .ok_or_else(|| Error::parse(path, "not a file name"))
+}
+
+/// Reads a file, decompressing it if it starts like a gzip file.
+fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+    let data = std::fs::read(path).map_err(Error::io(path))?;
+    if !data.starts_with(&[0x1f, 0x8b]) {
+        return Ok(data);
+    }
+    let mut out = vec![];
+    MultiGzDecoder::new(&data[..])
+        .read_to_end(&mut out)
+        .map_err(Error::io(path))?;
+    Ok(out)
 }
 
 /// Reads and indexes a genome. Positions are 0-based offsets within each contig.
 ///
 /// Bases may be in either case. K-mers with anything but `ACGT` are left out.
 pub fn read(path: &Path, params: &Params) -> Result<Genome> {
-    let data = std::fs::read(path).map_err(Error::io(path))?;
+    let data = read_bytes(path)?;
     let records = match params.format {
         Format::Fasta => parse_fasta(&data),
         Format::Fastq => parse_fastq(&data),
     }
     .map_err(|message| Error::parse(path, message))?;
+    drop(data);
     if records.is_empty() {
         return Err(Error::parse(path, "no sequences"));
     }
@@ -61,7 +106,13 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
             Format::Fastq => warnings.push(message),
         }
     }
-    let length = records.iter().map(|r| r.seq.len()).sum();
+    let length: usize = records.iter().map(|r| r.seq.len()).sum();
+    if u32::try_from(length).is_err() {
+        return Err(Error::parse(
+            path,
+            format!("{length} bases; at most {} are supported", u32::MAX),
+        ));
+    }
     let short = records.iter().filter(|r| r.seq.len() < params.k).count();
     if short > 0 {
         warnings.push(format!("{short} sequences are shorter than k"));
@@ -73,13 +124,22 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
             "{other} of {length} bases are not ACGT; k-mers containing them are not used"
         ));
     }
+    let mut occurrences = Vec::with_capacity(length);
+    let mut starts = vec![0];
+    let mut contigs = vec![];
+    for record in records {
+        let start = starts[starts.len() - 1];
+        starts.push(start + record.seq.len() as u32);
+        contigs.push(add_contig(record, params.k, start, &mut occurrences));
+    }
     Ok(Genome {
         name: genome_name(path)?,
         sequence_length: length,
-        contigs: records
-            .into_iter()
-            .map(|r| index_record(r, params.k))
-            .collect(),
+        contigs,
+        index: Index::Default(GenomeIndex {
+            positions: PositionIndex::new(occurrences),
+            starts,
+        }),
         warnings,
     })
 }
@@ -90,22 +150,21 @@ struct Record {
     seq: Vec<u8>,
 }
 
-fn index_record(record: Record, k: usize) -> Contig {
-    let mut seeds = vec![];
-    let mut occurrences = vec![];
+fn add_contig(record: Record, k: usize, start: u32, occurrences: &mut Vec<(u64, u32)>) -> Contig {
+    let mut seeds = Vec::with_capacity(record.seq.len() / k);
+    let before = occurrences.len();
     scan(&record.seq, k, |offset, code| {
         if offset.is_multiple_of(k) {
             seeds.push(code);
         }
         if let Some(code) = code {
-            occurrences.push((code, offset as i64));
+            occurrences.push((code, start + offset as u32));
         }
     });
     Contig {
         name: record.name,
-        total: occurrences.len(),
+        total: occurrences.len() - before,
         seeds,
-        index: PositionIndex::new(occurrences),
     }
 }
 
@@ -192,7 +251,7 @@ fn parse_fastq(data: &[u8]) -> std::result::Result<Vec<Record>, String> {
 
 /// Reads and indexes a genome exactly as Hydroplane does.
 pub fn read_compat(path: &Path, params: &Params, interner: &mut Interner) -> Result<Genome> {
-    let data = std::fs::read(path).map_err(Error::io(path))?;
+    let data = read_bytes(path)?;
     Ok(index_compat(genome_name(path)?, &data, params, interner))
 }
 
@@ -275,18 +334,22 @@ fn index_compat(name: String, data: &[u8], params: &Params, interner: &mut Inter
             carry = seq.split_off(seq.len() + 1 - k);
         }
     }
-    Genome {
-        name,
-        sequence_length,
-        contigs: contigs
-            .into_iter()
-            .map(|b| Contig {
+    let (contigs, indexes) = contigs
+        .into_iter()
+        .map(|b| {
+            let contig = Contig {
                 name: b.name,
                 total: b.total,
                 seeds: b.seeds,
-                index: PositionIndex::new(b.occurrences),
-            })
-            .collect(),
+            };
+            (contig, PositionIndex::new(b.occurrences))
+        })
+        .unzip();
+    Genome {
+        name,
+        sequence_length,
+        contigs,
+        index: Index::Compat(indexes),
         warnings,
     }
 }

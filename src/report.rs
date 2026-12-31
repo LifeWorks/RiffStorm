@@ -1,6 +1,5 @@
 //! Output files: one TSV of hits per comparison and a JSON summary per run.
 
-use std::collections::BTreeMap;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::{fs, io};
@@ -8,7 +7,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Params;
-use crate::io::Genome;
+use crate::io::{Genome, GenomeIndex};
 use crate::kmer::decode;
 use crate::matching::Hit;
 use crate::stats::{CloudStats, Stats};
@@ -130,32 +129,25 @@ pub fn read_hits_tsv(path: &Path) -> Result<Vec<HitRow>> {
 pub fn write_kmers(
     path: &Path,
     genome: &Genome,
+    index: &GenomeIndex,
     k: usize,
     min: usize,
     positions: bool,
 ) -> Result<()> {
-    let mut kmers: BTreeMap<u64, Vec<(&str, &[i64])>> = BTreeMap::new();
-    for c in &genome.contigs {
-        for (kmer, at) in c.index.iter() {
-            kmers.entry(kmer).or_default().push((&c.name, at));
-        }
-    }
     let write = || -> io::Result<()> {
         let mut out = BufWriter::new(fs::File::create(path)?);
         let header = if positions { "\tpositions" } else { "" };
         writeln!(out, "kmer\tcount{header}")?;
-        for (kmer, places) in &kmers {
-            let count: usize = places.iter().map(|p| p.1.len()).sum();
-            if count < min {
+        for (kmer, places) in index.positions.iter() {
+            if places.len() < min {
                 continue;
             }
-            write!(out, "{}\t{count}", decode(*kmer, k))?;
+            write!(out, "{}\t{}", decode(kmer, k), places.len())?;
             if positions {
-                let all = places
-                    .iter()
-                    .flat_map(|(name, at)| at.iter().map(move |p| (name, p)));
-                for (i, (name, p)) in all.enumerate() {
-                    write!(out, "{}{name}:{p}", if i == 0 { '\t' } else { ',' })?;
+                for (i, &p) in places.iter().enumerate() {
+                    let contig = index.contig(p);
+                    let (name, at) = (&genome.contigs[contig].name, p - index.starts[contig]);
+                    write!(out, "{}{name}:{at}", if i == 0 { '\t' } else { ',' })?;
                 }
             }
             writeln!(out)?;
@@ -170,8 +162,8 @@ pub fn read_summary(path: &Path) -> Result<Summary> {
     serde_json::from_str(&text).map_err(|e| Error::parse(path, e))
 }
 
-pub fn write_summary(path: &Path, summary: &Summary) -> Result<()> {
-    let text = serde_json::to_string_pretty(summary).map_err(|e| Error::parse(path, e))?;
+pub fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| Error::parse(path, e))?;
     write(path, &(text + "\n"))
 }
 

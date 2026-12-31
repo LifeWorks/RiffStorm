@@ -1,7 +1,10 @@
 //! Each test shows a defect of the original in compat mode, then that the default mode fixes it.
 
+use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 use riffstorm::config::{Format, Params};
 use riffstorm::report::Comparison;
@@ -52,17 +55,21 @@ fn compare_with(
     compat: bool,
 ) -> riffstorm::Result<(Comparison, String)> {
     let genomes = pipeline::load(paths, params, compat)?;
-    let mut out = None;
-    pipeline::compare(&genomes, Some(&genomes[0].name), params, compat, |c| {
+    let out = Mutex::new(None);
+    pipeline::compare(&genomes, Some(&genomes[0].name), params, |c| {
+        if c.target.name != genomes[1].name {
+            return Ok(());
+        }
         let table = if compat {
             report::hits_tsv_compat(c.storms, c.hits)
         } else {
             report::hits_tsv(c.reference, c.target, c.storms, c.hits)
         };
-        out = Some((c.summary, table));
+        *out.lock().unwrap() = Some((c.summary.clone(), table));
         Ok(())
     })?;
-    Ok(out.unwrap())
+    let result = out.lock().unwrap().take();
+    Ok(result.unwrap())
 }
 
 fn compat(paths: &[PathBuf; 2]) -> (Comparison, String) {
@@ -339,7 +346,7 @@ fn real_genomes_end_to_end() {
         let rate = stats.over_hits.as_ref().unwrap().match_rate;
         if c.reference == c.target {
             assert_eq!(stats.storms_hit, c.storms);
-            // Not exactly 1: see "Known limitations" in docs/DIFFERENCES.md.
+            // Not exactly 1: see issue #1 in docs/ISSUES.md.
             assert!(stats.over_storms.as_ref().unwrap().match_rate > 0.999);
         } else {
             assert!((0.2..0.4).contains(&rate), "{rate}");
@@ -396,5 +403,76 @@ fn paired_reads_may_share_names() {
     let warnings = genomes[0].warnings.join("\n");
     for w in ["repeat the name", "shorter than k", "1 of 8 bases"] {
         assert!(warnings.contains(w), "{warnings}");
+    }
+}
+
+fn gzip(data: &[u8]) -> Vec<u8> {
+    let mut out = flate2::write::GzEncoder::new(vec![], Default::default());
+    out.write_all(data).unwrap();
+    out.finish().unwrap()
+}
+
+#[test]
+fn gzipped_input_gives_the_same_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = inputs("mutated");
+    let text = std::fs::read(&plain[1]).unwrap();
+    // Several gzip members, as written by bgzip.
+    let (a, b) = text.split_at(5000);
+    let packed = dir.path().join("GCA_tgt.fna.gz");
+    std::fs::write(&packed, [gzip(a), gzip(b)].concat()).unwrap();
+    let mixed = [plain[0].clone(), packed.clone()];
+    for compat in [false, true] {
+        let params = Params::default();
+        let expected = compare_with(&plain, &params, compat).unwrap();
+        assert_eq!(compare_with(&mixed, &params, compat).unwrap(), expected);
+    }
+
+    let whole = std::fs::read(&packed).unwrap();
+    std::fs::write(&packed, &whole[..whole.len() - 20]).unwrap();
+    let error = compare_with(&mixed, &Params::default(), false).unwrap_err();
+    assert!(error.to_string().contains("GCA_tgt.fna.gz"));
+}
+
+#[test]
+fn results_do_not_depend_on_threads() {
+    let input = tempfile::tempdir().unwrap();
+    let paths: Vec<String> = ["mutated", "multicontig", "nrun"]
+        .iter()
+        .flat_map(|case| {
+            let [a, b] = inputs(case);
+            [(a, "ref"), (b, "tgt")].map(|(path, role)| (path, format!("{case}_{role}.fna")))
+        })
+        .map(|(path, name)| {
+            let copy = input.path().join(name);
+            std::fs::copy(path, &copy).unwrap();
+            copy.to_str().unwrap().to_owned()
+        })
+        .collect();
+    for mode in [None, Some("--compat")] {
+        let outputs = ["1", "2", "7"].map(|threads| {
+            let dir = tempfile::tempdir().unwrap();
+            let out = dir.path().to_str().unwrap();
+            let mut args = vec!["run", "-o", out, "--threads", threads, "--plots"];
+            args.extend(mode);
+            args.extend(paths.iter().map(String::as_str));
+            succeeds(&args);
+            let mut files = BTreeMap::new();
+            for entry in std::fs::read_dir(dir.path()).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                files.insert(name, std::fs::read(path).unwrap());
+            }
+            let performance = files.remove("performance.json").unwrap();
+            let performance: serde_json::Value = serde_json::from_slice(&performance).unwrap();
+            assert_eq!(performance["threads"].to_string(), threads);
+            let stages = performance["stages"].as_array().unwrap();
+            let names: Vec<_> = stages.iter().map(|s| s["name"].as_str().unwrap()).collect();
+            assert_eq!(names, ["indexing", "matching", "plotting"]);
+            files
+        });
+        // 36 tables, 36 plots, the heatmap and the summary.
+        assert_eq!(outputs[0].len(), 74);
+        assert!(outputs[0] == outputs[1] && outputs[0] == outputs[2]);
     }
 }

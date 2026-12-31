@@ -8,12 +8,14 @@ code is kept in this repository, and its README follows below.
     target/release/riffstorm plot-hits output/genome1__genome2.hits.tsv hits.svg
     target/release/riffstorm plot-heatmap output/summary.json heatmap.svg
 
-This writes one table of hits per pair of genomes and `summary.json`. With `--ref NAME`, only that
-genome is the reference.
+This writes one table of hits per pair of genomes, `summary.json`, and time and memory per stage in
+`performance.json`. Input may be gzipped. With `--ref NAME`, only that genome is the reference;
+`--threads N` limits the threads (default: all cores), and `--plots` draws everything during the run.
 
 `--compat` reproduces the original's hits and statistics, including its known bugs; the default mode
 corrects them. `--legacy-control hydroplane/control` reads the original's settings in either mode.
-See [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
+See [differences](docs/DIFFERENCES.md), [known defects](docs/ISSUES.md) and
+[performance](docs/PERFORMANCE.md).
 
 # Hydroplane
 

@@ -8,7 +8,9 @@ publish = false
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+flate2 = "1"
 plotters = { version = "0.3", default-features = false, features = ["svg_backend", "point_series"] }
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip, parsing can be off in the last digit.
 serde_json = { version = "1", features = ["float_roundtrip"] }

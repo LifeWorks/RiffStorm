@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand};
+use rayon::prelude::*;
 use riffstorm::config::{Config, Format};
-use riffstorm::report::{self, Summary};
+use riffstorm::io::Index;
+use riffstorm::performance::Performance;
+use riffstorm::report::{self, Comparison, Summary};
 use riffstorm::{legacy, pipeline, plot, Error, Result};
 
 /// Alignment-free homology detection with k-mer storms.
@@ -27,7 +29,7 @@ enum Command {
 
 #[derive(Args)]
 struct RunArgs {
-    /// Sequence files; replaces the list in the configuration file.
+    /// Sequence files, optionally gzipped; replaces the list in the configuration file.
     genomes: Vec<PathBuf>,
     /// Reproduce the original Hydroplane, including its bugs.
     #[arg(long)]
@@ -60,6 +62,12 @@ struct RunArgs {
     /// Input is FASTQ rather than FASTA.
     #[arg(long)]
     fastq: bool,
+    /// Number of threads; 0 uses all available cores. Results do not depend on it.
+    #[arg(short, long, default_value_t = 0)]
+    threads: usize,
+    /// Also draw every hit table and the heatmap.
+    #[arg(long)]
+    plots: bool,
     /// Also write the k-mer counts of each genome.
     #[arg(long, conflicts_with = "compat")]
     kmer_counts: bool,
@@ -121,10 +129,20 @@ fn run(args: RunArgs) -> Result<()> {
         .ok_or_else(|| Error::Invalid("no output directory; use --out-dir".into()))?;
     std::fs::create_dir_all(&out).map_err(Error::io(&out))?;
 
-    let compat = args.compat;
-    let start = Instant::now();
-    let genomes = pipeline::load(&config.genomes, &config.params, compat)?;
-    let indexing = start.elapsed();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(args.threads)
+        .build()
+        .map_err(|e| Error::Invalid(format!("cannot start threads: {e}")))?;
+    let mut performance = Performance {
+        threads: pool.current_num_threads(),
+        comparisons: 0,
+        stages: vec![],
+    };
+    let params = &config.params;
+
+    let genomes = performance.time("indexing", || {
+        pool.install(|| pipeline::load(&config.genomes, params, args.compat))
+    })?;
     for g in &genomes {
         for w in &g.warnings {
             eprintln!("warning: {}: {w}", g.name);
@@ -133,46 +151,50 @@ fn run(args: RunArgs) -> Result<()> {
             (args.kmer_counts, false, "kcounts"),
             (args.kmer_positions, true, "pcounts"),
         ] {
-            if wanted {
+            if let (true, Index::Default(index)) = (wanted, &g.index) {
                 let file = out.join(format!("{}.{suffix}.tsv", g.name));
-                report::write_kmers(&file, g, config.params.k, args.kmer_min, positions)?;
+                report::write_kmers(&file, g, index, params.k, args.kmer_min, positions)?;
             }
         }
     }
 
-    let mut comparisons = vec![];
-    let matching = pipeline::compare(
-        &genomes,
-        args.reference.as_deref(),
-        &config.params,
-        compat,
-        |c| {
-            let names = format!("{}__{}", c.reference.name, c.target.name);
-            let table = if compat {
-                report::hits_tsv_compat(c.storms, c.hits)
-            } else {
-                report::hits_tsv(c.reference, c.target, c.storms, c.hits)
-            };
-            report::write(&out.join(names + ".hits.tsv"), &table)?;
-            comparisons.push(c.summary);
-            Ok(())
-        },
-    )?;
-    let n = comparisons.len();
-    report::write_summary(
-        &out.join("summary.json"),
-        &Summary {
-            version: env!("CARGO_PKG_VERSION").into(),
-            compat,
-            params: config.params,
-            comparisons,
-        },
-    )?;
-    eprintln!(
-        "{n} comparisons; indexing {:.2?}, matching {:.2?}; results in {}",
-        indexing,
-        matching,
-        out.display()
-    );
+    let table_path = |c: &Comparison, extension: &str| {
+        out.join(format!("{}__{}.hits.{extension}", c.reference, c.target))
+    };
+    let comparisons = performance.time("matching", || {
+        pool.install(|| {
+            pipeline::compare(&genomes, args.reference.as_deref(), params, |c| {
+                let table = if args.compat {
+                    report::hits_tsv_compat(c.storms, c.hits)
+                } else {
+                    report::hits_tsv(c.reference, c.target, c.storms, c.hits)
+                };
+                report::write(&table_path(&c.summary, "tsv"), &table)
+            })
+        })
+    })?;
+    drop(genomes);
+    performance.comparisons = comparisons.len();
+    let summary = Summary {
+        version: env!("CARGO_PKG_VERSION").into(),
+        compat: args.compat,
+        params: params.clone(),
+        comparisons,
+    };
+    report::write_json(&out.join("summary.json"), &summary)?;
+
+    if args.plots {
+        performance.time("plotting", || {
+            pool.install(|| {
+                summary.comparisons.par_iter().try_for_each(|c| {
+                    let rows = report::read_hits_tsv(&table_path(c, "tsv"))?;
+                    plot::hits(&rows, &table_path(c, "svg"))
+                })
+            })?;
+            plot::heatmap(&summary, &out.join("heatmap.svg"))
+        })?;
+    }
+    report::write_json(&out.join("performance.json"), &performance)?;
+    eprintln!("{performance}; results in {}", out.display());
     Ok(())
 }

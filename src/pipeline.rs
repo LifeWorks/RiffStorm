@@ -2,10 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+
+use rayon::prelude::*;
 
 use crate::config::Params;
-use crate::io::{genome_name, read, read_compat, Genome};
+use crate::io::{genome_name, read, read_compat, Genome, Index};
 use crate::kmer::Interner;
 use crate::matching::{find_hits, find_hits_compat, Hit};
 use crate::report::Comparison;
@@ -46,18 +47,23 @@ pub fn load(paths: &[PathBuf], params: &Params, compat: bool) -> Result<Vec<Geno
     if paths.is_empty() {
         return Err(Error::Invalid("no genomes to compare".into()));
     }
-    let mut interner = Interner::default();
-    let mut genomes = vec![];
-    for path in &paths {
-        let mut genome = if compat {
-            read_compat(path, params, &mut interner)?
-        } else {
-            read(path, params)?
-        };
+    let mut genomes: Vec<Genome> = if compat {
+        // K-mers with ambiguous bases get ids shared by all genomes.
+        let mut interner = Interner::default();
+        paths
+            .iter()
+            .map(|p| read_compat(p, params, &mut interner))
+            .collect::<Result<_>>()?
+    } else {
+        paths
+            .par_iter()
+            .map(|p| read(p, params))
+            .collect::<Result<_>>()?
+    };
+    for genome in &mut genomes {
         if genome.contigs.iter().all(|c| c.total == 0) {
             genome.warnings.push("no k-mers found".into());
         }
-        genomes.push(genome);
     }
     Ok(genomes)
 }
@@ -73,14 +79,14 @@ pub struct Compared<'a> {
 
 /// Compares every genome, or only `reference`, with all genomes including itself.
 ///
-/// `emit` receives every comparison as it finishes. Returns the time spent matching.
+/// Runs in the current rayon thread pool. `emit` receives every comparison as it finishes, in
+/// no particular order; the summaries are returned in the order of the genomes.
 pub fn compare(
     genomes: &[Genome],
     reference: Option<&str>,
     params: &Params,
-    compat: bool,
-    mut emit: impl FnMut(Compared) -> Result<()>,
-) -> Result<Duration> {
+    emit: impl Fn(&Compared) -> Result<()> + Sync,
+) -> Result<Vec<Comparison>> {
     if let Some(r) = reference.filter(|r| !genomes.iter().any(|g| g.name == *r)) {
         let names: Vec<&str> = genomes.iter().map(|g| g.name.as_str()).collect();
         return Err(Error::Invalid(format!(
@@ -88,43 +94,44 @@ pub fn compare(
             names.join(", ")
         )));
     }
-    let mut matching = Duration::ZERO;
-    for r in genomes {
-        if reference.is_some_and(|name| name != r.name) {
-            continue;
-        }
-        let start = Instant::now();
-        let (storms, unsearchable) = if compat {
-            (seed_storms_compat(r, params), 0)
-        } else {
-            seed_storms(r, params)
-        };
-        matching += start.elapsed();
-        for target in genomes {
-            let start = Instant::now();
-            let hits = if compat {
-                find_hits_compat(&storms, target, params)
-            } else {
-                find_hits(&storms, target, params)
+    let rows: Vec<Vec<Comparison>> = genomes
+        .par_iter()
+        .filter(|g| reference.is_none_or(|name| name == g.name))
+        .map(|r| {
+            let (storms, unsearchable) = match r.index {
+                Index::Compat(_) => (seed_storms_compat(r, params), 0),
+                Index::Default(_) => seed_storms(r, params),
             };
-            let summary = Comparison {
-                reference: r.name.clone(),
-                target: target.name.clone(),
-                target_length: target.sequence_length,
-                storms: storms.len(),
-                stats: summarize_compat(&hits),
-                cloud_stats: (!compat)
-                    .then(|| summarize_clouds(&storms, unsearchable, &hits, params.k)),
-            };
-            matching += start.elapsed();
-            emit(Compared {
-                summary,
-                reference: r,
-                target,
-                storms: &storms,
-                hits: &hits,
-            })?;
-        }
-    }
-    Ok(matching)
+            genomes
+                .par_iter()
+                .map(|target| {
+                    let (hits, cloud_stats) = match &target.index {
+                        Index::Compat(index) => (find_hits_compat(&storms, index, params), None),
+                        Index::Default(index) => {
+                            let hits = find_hits(&storms, index, params);
+                            let stats = summarize_clouds(&storms, unsearchable, &hits, params.k);
+                            (hits, Some(stats))
+                        }
+                    };
+                    let compared = Compared {
+                        summary: Comparison {
+                            reference: r.name.clone(),
+                            target: target.name.clone(),
+                            target_length: target.sequence_length,
+                            storms: storms.len(),
+                            stats: summarize_compat(&hits),
+                            cloud_stats,
+                        },
+                        reference: r,
+                        target,
+                        storms: &storms,
+                        hits: &hits,
+                    };
+                    emit(&compared)?;
+                    Ok(compared.summary)
+                })
+                .collect()
+        })
+        .collect::<Result<_>>()?;
+    Ok(rows.into_iter().flatten().collect())
 }

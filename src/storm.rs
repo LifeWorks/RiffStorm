@@ -106,8 +106,8 @@ mod tests {
                 name: String::new(),
                 total: 0,
                 seeds: (0..30).map(Some).collect(),
-                index: Default::default(),
             }],
+            index: crate::io::Index::Compat(vec![]),
             warnings: vec![],
         };
         let params = Params {

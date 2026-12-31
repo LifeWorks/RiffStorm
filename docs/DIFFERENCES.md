@@ -14,9 +14,11 @@ Everything below is a difference outside those numbers.
 | Files with the same name overwrite each other's results | Error |
 | k can be any length | k is at most 31; larger values are an error |
 | Hits in `<ref>/<target>_<params>_Stormhits.xls`, statistics in `weather_forecast.json` | `<ref>__<target>.hits.tsv` and `summary.json` |
-| JSON includes timings and plot points | Timings go to stderr; points are in the hit tables |
+| JSON includes timings and plot points | Time and memory per stage are in `performance.json` and on stderr; points are in the hit tables |
+| Plain text input only | Gzip is also accepted, in both modes (`gzipped_input_gives_the_same_results`) |
+| One comparison at a time | Comparisons run in parallel (`--threads`); results are the same for any number (`results_do_not_depend_on_threads`) |
 | kcounts and pcounts files containing only a header | Not written |
-| PNG plots drawn during the run | SVG, from `plot-hits` and `plot-heatmap`; no overlay or timing plots |
+| PNG plots drawn during the run | SVG, from `run --plots`, `plot-hits` and `plot-heatmap`; no overlay or timing plots |
 
 Legacy `mode` and `control` files are read by `--legacy-control`. Relative paths are resolved
 against the control file, not the working directory. `dofilter = true`, `kmerizemode = false`,
@@ -49,15 +51,7 @@ Checked by `tests/default.rs`, which first shows each defect in compat mode, and
 Storms that could never have a hit (fewer than `good_min` usable clouds, or none near the seed) are
 not counted in `storms`; their number is `unsearchable_storms`.
 
-### Known limitations
+Each k-mer index covers a whole genome instead of one contig, which changes speed but not hits.
+A genome can have at most 2^32 - 1 bases; larger files are an error.
 
-These come from the original algorithm and are unchanged:
-
-- The first match found fixes a hit's position. If the seed k-mer also occurs up to `boundary`
-  before the true position, the hit is placed there and clouds beyond `boundary` are missed. In the
-  self-comparisons of the two test genomes this affects 1 of 3119 storms (65 of 100 clouds found).
-- A match can count in several overlapping hits.
-- `target_pos` is the position of the first match, which can be up to `extend_to_side` clouds from
-  the cloud at `ref_pos`.
-- Kappa from `over_hits` ignores storms without a hit, and kappa from `over_storms` counts regions
-  missing from the target as divergence. The bias has not been measured yet.
+Defects that remain are listed in [ISSUES.md](ISSUES.md).

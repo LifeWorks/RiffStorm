@@ -1,4 +1,4 @@
-//! K-mer encoding and the per-contig position index.
+//! K-mer encoding and the position index.
 
 use std::collections::HashMap;
 
@@ -77,49 +77,115 @@ pub fn decode(code: u64, k: usize) -> String {
 }
 
 /// Maps k-mers to positions using sorted arrays.
-#[derive(Debug, Default)]
-pub struct PositionIndex {
+#[derive(Debug)]
+pub struct PositionIndex<P> {
     /// Distinct k-mers, ascending.
     kmers: Vec<u64>,
     /// `positions[starts[i]..starts[i + 1]]` belong to `kmers[i]`.
     starts: Vec<u32>,
-    positions: Vec<i64>,
+    positions: Vec<P>,
+    /// K-mers with `kmer >> shift == b` are at `buckets[b]..buckets[b + 1]`.
+    buckets: Vec<u32>,
+    shift: u32,
 }
 
-impl PositionIndex {
+impl<P: Copy> PositionIndex<P> {
     /// Positions of one k-mer keep their order in `occurrences`.
     ///
     /// # Panics
-    /// If there are more than `u32::MAX` occurrences in one contig.
-    pub fn new(mut occurrences: Vec<(u64, i64)>) -> Self {
-        assert!(u32::try_from(occurrences.len()).is_ok(), "contig too long");
-        occurrences.sort_by_key(|o| o.0);
-        let mut index = PositionIndex::default();
+    /// If there are more than `u32::MAX` occurrences.
+    pub fn new(occurrences: Vec<(u64, P)>) -> Self {
+        assert!(
+            u32::try_from(occurrences.len()).is_ok(),
+            "too many k-mers for one index"
+        );
+        let largest = occurrences.iter().map(|o| o.0).max().unwrap_or(0);
+        let bits = u64::BITS - largest.leading_zeros();
+        let occurrences = sort_by_kmer(occurrences, bits);
+
+        let mut kmers = vec![];
+        let mut starts = vec![];
         for (i, &(kmer, _)) in occurrences.iter().enumerate() {
-            if index.kmers.last() != Some(&kmer) {
-                index.kmers.push(kmer);
-                index.starts.push(i as u32);
+            if kmers.last() != Some(&kmer) {
+                kmers.push(kmer);
+                starts.push(i as u32);
             }
         }
-        index.starts.push(occurrences.len() as u32);
-        index.positions = occurrences.into_iter().map(|o| o.1).collect();
-        index
+        starts.push(occurrences.len() as u32);
+        kmers.shrink_to_fit();
+        starts.shrink_to_fit();
+
+        // About one k-mer per bucket.
+        let shift = bits
+            .saturating_sub(kmers.len().max(1).ilog2())
+            .min(u64::BITS - 1);
+        let mut buckets = vec![0u32; (largest >> shift) as usize + 2];
+        for &kmer in &kmers {
+            buckets[(kmer >> shift) as usize + 1] += 1;
+        }
+        for b in 1..buckets.len() {
+            buckets[b] += buckets[b - 1];
+        }
+        PositionIndex {
+            kmers,
+            starts,
+            positions: occurrences.into_iter().map(|o| o.1).collect(),
+            buckets,
+            shift,
+        }
     }
 
-    pub fn get(&self, kmer: u64) -> &[i64] {
-        match self.kmers.binary_search(&kmer) {
-            Ok(i) => &self.positions[self.starts[i] as usize..self.starts[i + 1] as usize],
+    pub fn get(&self, kmer: u64) -> &[P] {
+        let bucket = (kmer >> self.shift) as usize;
+        if bucket >= self.buckets.len() - 1 {
+            return &[];
+        }
+        let first = self.buckets[bucket] as usize;
+        let last = self.buckets[bucket + 1] as usize;
+        match self.kmers[first..last].binary_search(&kmer) {
+            Ok(i) => self.at(first + i),
             Err(_) => &[],
         }
     }
 
-    /// Distinct k-mers in ascending order, with their positions.
-    pub fn iter(&self) -> impl Iterator<Item = (u64, &[i64])> {
-        self.kmers
-            .iter()
-            .zip(self.starts.windows(2))
-            .map(|(&kmer, w)| (kmer, &self.positions[w[0] as usize..w[1] as usize]))
+    fn at(&self, i: usize) -> &[P] {
+        &self.positions[self.starts[i] as usize..self.starts[i + 1] as usize]
     }
+
+    /// Distinct k-mers in ascending order, with their positions.
+    pub fn iter(&self) -> impl Iterator<Item = (u64, &[P])> {
+        self.kmers.iter().enumerate().map(|(i, &k)| (k, self.at(i)))
+    }
+}
+
+/// Stable sort by k-mer, all of which have at most `bits` bits.
+fn sort_by_kmer<P: Copy>(mut items: Vec<(u64, P)>, bits: u32) -> Vec<(u64, P)> {
+    const DIGIT: u32 = 11;
+    const RADIX: usize = 1 << DIGIT;
+    // Counting is not worth it for few items, or for compat ids that use the top bit.
+    if items.len() < 4 * RADIX || bits > 2 * MAX_K as u32 {
+        items.sort_by_key(|o| o.0);
+        return items;
+    }
+    let mut other = items.clone();
+    for shift in (0..bits).step_by(DIGIT as usize) {
+        let digit = |kmer: u64| (kmer >> shift) as usize % RADIX;
+        let mut next = [0usize; RADIX];
+        for item in &items {
+            next[digit(item.0)] += 1;
+        }
+        let mut sum = 0;
+        for n in &mut next {
+            sum += std::mem::replace(n, sum);
+        }
+        for item in &items {
+            let slot = &mut next[digit(item.0)];
+            other[*slot] = *item;
+            *slot += 1;
+        }
+        std::mem::swap(&mut items, &mut other);
+    }
+    items
 }
 
 #[cfg(test)]
@@ -159,12 +225,44 @@ mod tests {
         assert_eq!(ids(&seq, MAX_K, &mut Interner::default()), [(1 << 62) - 1]);
     }
 
+    /// Enough items for the radix sort, for several key widths.
+    #[test]
+    fn large_index_matches_a_map() {
+        for bits in [1, 10, 11, 12, 24, 62] {
+            let mut x = 7u64;
+            let occurrences: Vec<(u64, u32)> = (0..20_000)
+                .map(|i| {
+                    x = x
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    (x >> (64 - bits), i)
+                })
+                .collect();
+            let mut map = std::collections::BTreeMap::<u64, Vec<u32>>::new();
+            for &(kmer, i) in &occurrences {
+                map.entry(kmer).or_default().push(i);
+            }
+            let index = PositionIndex::new(occurrences);
+            assert!(index.iter().eq(map.iter().map(|(&k, v)| (k, v.as_slice()))));
+            for (&kmer, v) in &map {
+                assert_eq!(index.get(kmer), v);
+                for missing in [kmer + 1, kmer.wrapping_sub(1)] {
+                    assert_eq!(index.get(missing).is_empty(), !map.contains_key(&missing));
+                }
+            }
+        }
+    }
+
     #[test]
     fn index_keeps_occurrence_order() {
         let index = PositionIndex::new(vec![(5, 9), (1, 0), (5, 3)]);
         assert_eq!(index.get(5), [9, 3]);
         assert_eq!(index.get(1), [0]);
         assert!(index.get(2).is_empty());
-        assert!(PositionIndex::new(vec![]).get(0).is_empty());
+        assert!(PositionIndex::<i64>::new(vec![]).get(0).is_empty());
+        // The id of an ambiguous k-mer uses all 64 bits.
+        let index = PositionIndex::new(vec![(INTERNED, 4)]);
+        assert_eq!(index.get(INTERNED), [4]);
+        assert!(index.get(0).is_empty());
     }
 }

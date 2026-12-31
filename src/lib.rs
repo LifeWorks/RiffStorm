@@ -11,6 +11,7 @@ pub mod io;
 pub mod kmer;
 pub mod legacy;
 pub mod matching;
+pub mod performance;
 pub mod pipeline;
 pub mod plot;
 pub mod report;

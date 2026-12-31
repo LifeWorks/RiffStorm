@@ -1,0 +1,36 @@
+# Defects
+
+Every known defect of the original algorithm and of RiffStorm, with its status in the default mode.
+`--compat` keeps the original's defects on purpose. Open defects have an issue at
+[LifeWorks/RiffStorm](https://github.com/LifeWorks/RiffStorm/issues), which is closed by the commit that
+fixes them.
+
+## Algorithm
+
+| Issue | Defect | Origin | Status |
+|---|---|---|---|
+| [#1](https://github.com/LifeWorks/RiffStorm/issues/1) | A hit can be anchored to a repeat copy of the seed k-mer and lose matches | Original | Open; planned with chaining (stage 4) |
+| [#2](https://github.com/LifeWorks/RiffStorm/issues/2) | Matching time grows with the number of contigs | Original | Fixed: one index per genome; see [PERFORMANCE.md](PERFORMANCE.md) |
+| [#3](https://github.com/LifeWorks/RiffStorm/issues/3) | A match can count in several overlapping hits | Original | Open; planned with chaining (stage 4) |
+| [#4](https://github.com/LifeWorks/RiffStorm/issues/4) | Kappa is biased by the hit threshold and by missing regions | Original | Open; to be measured and corrected (stage 4) |
+| [#5](https://github.com/LifeWorks/RiffStorm/issues/5) | `target_pos` is not aligned with `ref_pos` | Original | Open; planned with chaining (stage 4) |
+| [#6](https://github.com/LifeWorks/RiffStorm/issues/6) | Matching time grows faster than genome length for a fixed k | Original | Open; measured in [PERFORMANCE.md](PERFORMANCE.md#genome-length) |
+
+## Bugs of the original fixed before issues were used
+
+The corrected behaviour and the test of each are in [DIFFERENCES.md](DIFFERENCES.md#default-mode).
+
+| Bug | Fixed in |
+|---|---|
+| Reverse-complement matches are not found | Stage 2 |
+| Coordinates of multi-contig genomes are wrong, unnamed and in random order | Stage 2 |
+| Lines of 64 KiB or more silently end the file | Stage 2 |
+| Lower-case bases do not match | Stage 2 |
+| k-mers with N match each other and give false hits | Stage 2 |
+| A single hit makes the variance NaN and the JSON empty | Stage 1 (also in compat mode) |
+| Lines shorter than k shift positions | Stage 2 |
+| kcounts and pcounts contain only a header | Stage 2 |
+| `firstseq` is compared twice | Stage 1 (also in compat mode) |
+| Repeats inflate the match count | Stage 2 |
+| The proportion of storms hit counts positions that contigs share | Stage 2 |
+| The seed of a short last storm is off centre, and the last k-mer of a contig is unused | Stage 2 |

@@ -1,7 +1,7 @@
 //! Finding storm hits in a target genome.
 
 use crate::config::Params;
-use crate::io::Genome;
+use crate::io::GenomeIndex;
 use crate::kmer::{reverse_complement, PositionIndex};
 use crate::storm::Storm;
 
@@ -41,121 +41,195 @@ pub struct Hit {
 /// Finds hits on both strands, in order of storm, target contig, location and strand.
 ///
 /// `good_min` applies to distinct clouds.
-pub fn find_hits(storms: &[Storm], target: &Genome, params: &Params) -> Vec<Hit> {
+pub fn find_hits(storms: &[Storm], target: &GenomeIndex, params: &Params) -> Vec<Hit> {
     let mut hits = vec![];
     let mut candidates = vec![];
     for (id, storm) in storms.iter().enumerate() {
-        for (contig, c) in target.contigs.iter().enumerate() {
-            let first = hits.len();
-            for strand in [Strand::Plus, Strand::Minus] {
-                candidates.clear();
-                search_storm(storm, &c.index, params, strand, &mut candidates);
-                hits.extend(
-                    candidates
-                        .iter()
-                        .filter(|c| c.clouds >= params.good_min)
-                        .map(|c| c.hit(id, contig, strand, params)),
-                );
-            }
-            hits[first..].sort_by_key(|h: &Hit| (h.location, h.strand));
+        let first = hits.len();
+        for strand in [Strand::Plus, Strand::Minus] {
+            candidates.clear();
+            search_genome(storm, target, params, strand, &mut candidates);
+            hits.extend(
+                candidates
+                    .iter()
+                    .filter(|c| c.score.clouds >= params.good_min)
+                    .map(|c| {
+                        let start = target.starts[c.contig];
+                        let location = i64::from(c.location - start);
+                        c.score.hit(id, c.contig, strand, location, params)
+                    }),
+            );
         }
+        hits[first..].sort_by_key(|h: &Hit| (h.contig, h.location, h.strand));
     }
     hits
 }
 
-pub fn find_hits_compat(storms: &[Storm], target: &Genome, params: &Params) -> Vec<Hit> {
+/// Searches contig by contig on the plus strand; `good_min` applies to matched positions.
+pub fn find_hits_compat(
+    storms: &[Storm],
+    target: &[PositionIndex<i64>],
+    params: &Params,
+) -> Vec<Hit> {
     let mut hits = vec![];
     let mut candidates = vec![];
-    for (contig, c) in target.contigs.iter().enumerate() {
+    for (contig, index) in target.iter().enumerate() {
         for (id, storm) in storms.iter().enumerate() {
             candidates.clear();
-            search_storm(storm, &c.index, params, Strand::Plus, &mut candidates);
+            search_contig_compat(storm, index, params, &mut candidates);
             hits.extend(
                 candidates
                     .iter()
-                    .filter(|c| c.matches >= params.good_min)
-                    .map(|c| c.hit(id, contig, Strand::Plus, params)),
+                    .filter(|(_, score)| score.matches >= params.good_min)
+                    .map(|(location, score)| {
+                        score.hit(id, contig, Strand::Plus, *location, params)
+                    }),
             );
         }
     }
     hits
 }
 
-struct Candidate {
-    location: i64,
+struct Score {
     matches: usize,
     clouds: usize,
     last_cloud: usize,
 }
 
-impl Candidate {
-    fn hit(&self, storm: usize, contig: usize, strand: Strand, params: &Params) -> Hit {
+impl Score {
+    fn new(cloud: usize) -> Self {
+        Score {
+            matches: 1,
+            clouds: 1,
+            last_cloud: cloud,
+        }
+    }
+
+    /// Each cloud is visited once, so its matches arrive together.
+    fn add(&mut self, cloud: usize) {
+        self.matches += 1;
+        self.clouds += usize::from(self.last_cloud != cloud);
+        self.last_cloud = cloud;
+    }
+
+    fn hit(
+        &self,
+        storm: usize,
+        contig: usize,
+        strand: Strand,
+        location: i64,
+        params: &Params,
+    ) -> Hit {
         Hit {
             storm,
             contig,
             strand,
-            location: self.location,
+            location,
             clouds: self.clouds,
             matches: self.matches.min(params.storm_size),
         }
     }
 }
 
-/// Visits clouds in the order seed, +1, -1, +2, -2, ... up to half the storm on each side.
+/// Clouds and their distances from the seed: seed, +1, -1, +2, -2, ... up to half the storm on
+/// each side.
 ///
-/// The order matters: the first match found fixes a candidate's location. In compat mode the
-/// seed of a short last storm is off centre and some clouds are never visited, as in the original.
+/// The order matters: the first match found fixes a hit's location. In compat mode the seed of
+/// a short last storm is off centre and some clouds are never visited, as in the original.
+fn visits(storm: &Storm) -> impl Iterator<Item = (usize, i64)> {
+    let (seed, clouds) = (storm.seed_cloud, storm.clouds.len());
+    let sides = (1..=clouds / 2).flat_map(move |i| {
+        let after = Some(seed + i).filter(|&c| c < clouds);
+        [after, seed.checked_sub(i)]
+            .into_iter()
+            .flatten()
+            .map(move |c| (c, i as i64))
+    });
+    std::iter::once((seed, 0)).chain(sides)
+}
+
+struct Candidate {
+    /// Position in the whole genome.
+    location: u32,
+    contig: usize,
+    score: Score,
+}
+
+/// Collects candidates in order of location.
 ///
 /// On the minus strand, positions of a k-mer are visited in descending order, so that reversing
 /// the target gives the same hits, mirrored.
-fn search_storm(
+fn search_genome(
     storm: &Storm,
-    index: &PositionIndex,
+    target: &GenomeIndex,
     params: &Params,
     strand: Strand,
     out: &mut Vec<Candidate>,
 ) {
-    let mut visit = |cloud: usize, distance: i64| {
-        let may_start = params.extend_to_side >= distance;
-        let Some(kmer) = storm.clouds[cloud] else {
-            return;
-        };
-        let positions = match strand {
-            Strand::Plus => index.get(kmer),
-            Strand::Minus => index.get(reverse_complement(kmer, params.k)),
-        };
-        for i in 0..positions.len() {
-            let pos = match strand {
-                Strand::Plus => positions[i],
-                Strand::Minus => positions[positions.len() - 1 - i],
+    let mut visit = |cloud: usize, pos: u32, may_start: bool| {
+        // Candidates of one contig are at least `boundary` apart, so few are in range.
+        let near = |c: &Candidate| i64::from(c.location) - i64::from(pos);
+        let first = out.partition_point(|c| near(c) <= -params.boundary);
+        let mut joined = false;
+        let mut insert_at = first;
+        for c in &mut out[first..] {
+            if near(c) >= params.boundary {
+                break;
+            }
+            insert_at += usize::from(c.location < pos);
+            // A position joins every candidate in range, not just the closest.
+            if (target.starts[c.contig]..target.starts[c.contig + 1]).contains(&pos) {
+                c.score.add(cloud);
+                joined = true;
+            }
+        }
+        if !joined && may_start {
+            let candidate = Candidate {
+                location: pos,
+                contig: target.contig(pos),
+                score: Score::new(cloud),
             };
+            out.insert(insert_at, candidate);
+        }
+    };
+    for (cloud, distance) in visits(storm) {
+        let may_start = distance <= params.extend_to_side;
+        match (storm.clouds[cloud], strand) {
+            (None, _) => {}
+            (Some(kmer), Strand::Plus) => {
+                for &pos in target.positions.get(kmer) {
+                    visit(cloud, pos, may_start);
+                }
+            }
+            (Some(kmer), Strand::Minus) => {
+                let kmer = reverse_complement(kmer, params.k);
+                for &pos in target.positions.get(kmer).iter().rev() {
+                    visit(cloud, pos, may_start);
+                }
+            }
+        }
+    }
+}
+
+/// Collects candidates in the order they are found. Positions need not be ascending.
+fn search_contig_compat(
+    storm: &Storm,
+    index: &PositionIndex<i64>,
+    params: &Params,
+    out: &mut Vec<(i64, Score)>,
+) {
+    for (cloud, distance) in visits(storm) {
+        for &pos in storm.clouds[cloud].map_or(&[][..], |kmer| index.get(kmer)) {
             let mut joined = false;
-            for c in out.iter_mut() {
-                // A position joins every candidate in range, not just the closest.
-                if (c.location - pos).abs() < params.boundary {
-                    c.matches += 1;
-                    c.clouds += usize::from(c.last_cloud != cloud);
-                    c.last_cloud = cloud;
+            for (location, score) in out.iter_mut() {
+                if (*location - pos).abs() < params.boundary {
+                    score.add(cloud);
                     joined = true;
                 }
             }
-            if !joined && may_start {
-                out.push(Candidate {
-                    location: pos,
-                    matches: 1,
-                    clouds: 1,
-                    last_cloud: cloud,
-                });
+            if !joined && distance <= params.extend_to_side {
+                out.push((pos, Score::new(cloud)));
             }
-        }
-    };
-    visit(storm.seed_cloud, 0);
-    for i in 1..=storm.clouds.len() / 2 {
-        if storm.seed_cloud + i < storm.clouds.len() {
-            visit(storm.seed_cloud + i, i as i64);
-        }
-        if i <= storm.seed_cloud {
-            visit(storm.seed_cloud - i, i as i64);
         }
     }
 }
@@ -177,8 +251,23 @@ mod tests {
             ref_pos: 0,
         };
         let mut out = vec![];
-        search_storm(&storm, &PositionIndex::new(occ), &p, Strand::Plus, &mut out);
-        out.iter().map(|c| (c.location, c.matches)).collect()
+        search_contig_compat(&storm, &PositionIndex::new(occ.clone()), &p, &mut out);
+        let found: Vec<_> = out.iter().map(|(at, score)| (*at, score.matches)).collect();
+
+        // Both searches agree within one contig.
+        let occ = occ
+            .into_iter()
+            .map(|(kmer, at)| (kmer, at as u32))
+            .collect();
+        let target = GenomeIndex {
+            positions: PositionIndex::new(occ),
+            starts: vec![0, 1000],
+        };
+        let mut out = vec![];
+        search_genome(&storm, &target, &p, Strand::Plus, &mut out);
+        let whole = out.iter().map(|c| (i64::from(c.location), c.score.matches));
+        assert!(whole.eq(found.iter().copied()));
+        found
     }
 
     #[test]

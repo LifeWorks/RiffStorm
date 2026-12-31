@@ -43,10 +43,9 @@ fn check(case: &str, inputs: PathBuf, params: Params) {
         serde_json::from_str(&std::fs::read_to_string(golden.join("stats.json")).unwrap()).unwrap();
     let genomes = fna_files(&inputs);
     assert_eq!(genomes.len(), 2, "{case}");
-    let mut compared = 0;
     let genomes = pipeline::load(&genomes, &params, true).unwrap();
-    pipeline::compare(&genomes, None, &params, true, |result| {
-        let c = result.summary;
+    let compared = pipeline::compare(&genomes, None, &params, |result| {
+        let c = &result.summary;
         let label = format!("{case}: {} vs {}", c.reference, c.target);
         let file = golden.join(format!("{}__{}.tsv", c.reference, c.target));
         let expected = std::fs::read_to_string(file).unwrap();
@@ -79,11 +78,10 @@ fn check(case: &str, inputs: PathBuf, params: Params) {
                 );
             }
         }
-        compared += 1;
         Ok(())
     })
     .unwrap();
-    assert_eq!(compared, 4, "{case}");
+    assert_eq!(compared.len(), 4, "{case}");
 }
 
 fn synthetic(case: &str) {
