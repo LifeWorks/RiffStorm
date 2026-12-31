@@ -19,6 +19,7 @@ See [differences](docs/DIFFERENCES.md), [known defects](docs/ISSUES.md) and
 How E-values and divergence are computed is in [statistics](docs/STATISTICS.md),
 and how collinear blocks are found in [blocks](docs/BLOCKS.md).
 Clouds can be [expanded](docs/CLOUDS.md) with variants from related genomes.
+`riffstorm reads` estimates [which fraction of the reads](docs/READS.md) of a sample comes from given genomes.
 
 # Hydroplane
 

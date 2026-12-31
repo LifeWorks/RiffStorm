@@ -1,0 +1,1167 @@
+//! Estimating which fraction of the reads of a sample comes from given genomes.
+//!
+//! The references are indexed and the reads are streamed, so memory does not depend on the number of
+//! reads. A read, or pair of reads, is a hit if enough clouds match along one diagonal. The same reads
+//! reversed, but not complemented, show how many hits there are by chance.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+
+use flate2::read::MultiGzDecoder;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::io::Contig;
+use crate::kappa::{logit, minimize, natural, quantities, Estimate, Point, Rng};
+use crate::kmer::{reverse_complement, scan, PositionIndex};
+use crate::matching::Strand;
+use crate::{Error, Result};
+
+/// Matches of a read may differ this much in diagonal, because of indels.
+const BAND: i64 = 10;
+/// Length of the reference pieces that are resampled for the intervals.
+const SEGMENT: usize = 20_000;
+const REPLICATES: usize = 200;
+/// Fragments searched at a time.
+const BATCH: usize = 1 << 16;
+/// With a lower chance of a hit, the fraction depends too much on the model for the reads without one.
+const MIN_SENSITIVITY: f64 = 0.7;
+/// How much more likely a genome is as the source of a read for each cloud that it matches better.
+const PREFERENCE: f64 = 2.0;
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub k: usize,
+    /// Fewest matching clouds of a hit; by default 2 for single reads and 3 for pairs.
+    pub min_matches: Option<usize>,
+    /// Longest distance from the start of one mate to the start of the other.
+    pub max_insert: usize,
+    /// Skip k-mers that occur in more clouds than this.
+    pub max_occurrences: Option<usize>,
+}
+
+/// A genome that reads are compared with.
+pub struct Reference {
+    pub name: String,
+    pub contigs: Vec<Contig>,
+}
+
+struct Place {
+    reference: usize,
+    start: i64,
+    /// First of its segments.
+    segment: usize,
+}
+
+/// The clouds of all references.
+pub struct ReadIndex<'a> {
+    references: &'a [Reference],
+    k: usize,
+    max_occurrences: usize,
+    /// Positions of clouds in the concatenation of all contigs.
+    clouds: PositionIndex<u32>,
+    contigs: Vec<Place>,
+    sequences: Vec<&'a Contig>,
+    /// Reference of each segment.
+    segments: Vec<usize>,
+}
+
+/// Where a read lies, without gaps.
+#[derive(Debug, Clone)]
+struct Hit {
+    contig: usize,
+    /// Position of the first base of the read, which may lie outside the contig.
+    start: i64,
+    /// Positions of the matching clouds in the concatenation, ascending.
+    clouds: Vec<u32>,
+}
+
+/// The best hit of a fragment in one reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Best {
+    reference: usize,
+    matches: usize,
+    /// Clouds covered by the fragment.
+    clouds: usize,
+    contig: usize,
+    start: i64,
+    strand: Strand,
+}
+
+pub struct Fragment {
+    pub name: String,
+    pub reads: Vec<Vec<u8>>,
+}
+
+impl<'a> ReadIndex<'a> {
+    pub fn new(references: &'a [Reference], options: &Options) -> Result<Self> {
+        let (mut occurrences, mut contigs, mut sequences) = (vec![], vec![], vec![]);
+        let mut segments = vec![];
+        let mut start = 0usize;
+        for (reference, r) in references.iter().enumerate() {
+            for c in &r.contigs {
+                contigs.push(Place {
+                    reference,
+                    start: start as i64,
+                    segment: segments.len(),
+                });
+                segments.resize(segments.len() + c.seq.len().div_ceil(SEGMENT), reference);
+                for (i, seed) in c.seeds.iter().enumerate() {
+                    if let Some(kmer) = *seed {
+                        let at = u32::try_from(start + i * options.k).map_err(|_| {
+                            Error::Invalid("the references have too many bases in total".into())
+                        })?;
+                        occurrences.push((kmer, at));
+                    }
+                }
+                start += c.seq.len();
+                sequences.push(c);
+            }
+        }
+        if occurrences.is_empty() {
+            return Err(Error::Invalid("the references have no k-mers".into()));
+        }
+        Ok(ReadIndex {
+            references,
+            k: options.k,
+            max_occurrences: options.max_occurrences.unwrap_or(usize::MAX),
+            clouds: PositionIndex::new(occurrences),
+            contigs,
+            sequences,
+            segments,
+        })
+    }
+
+    fn contig(&self, position: u32) -> usize {
+        self.contigs
+            .partition_point(|c| c.start <= i64::from(position))
+            - 1
+    }
+
+    /// Clouds on the diagonal of a read, by contig and in order of position.
+    fn search(&self, kmers: &[(usize, u64)]) -> Vec<Hit> {
+        let mut found: Vec<(i64, u32)> = vec![];
+        for &(at, kmer) in kmers {
+            let positions = self.clouds.get(kmer);
+            if positions.len() <= self.max_occurrences {
+                found.extend(positions.iter().map(|&p| (i64::from(p) - at as i64, p)));
+            }
+        }
+        found.sort_unstable();
+        let mut hits = vec![];
+        for near in found.chunk_by(|a, b| b.0 - a.0 <= BAND) {
+            let contig = self.contig(near[0].1);
+            let end = self.contigs.get(contig + 1).map_or(i64::MAX, |c| c.start);
+            let mut matches: Vec<(u32, i64)> = near
+                .iter()
+                .filter(|m| self.contigs[contig].start <= i64::from(m.1) && i64::from(m.1) < end)
+                .map(|&(diagonal, p)| (p, i64::from(p) - diagonal))
+                .collect();
+            matches.sort_unstable();
+            // Each cloud and each base of the read counts once.
+            let mut clouds: Vec<u32> = vec![];
+            let mut last = i64::MIN / 2;
+            for (p, at) in matches {
+                if clouds.last() != Some(&p) && at >= last + self.k as i64 {
+                    clouds.push(p);
+                    last = at;
+                }
+            }
+            hits.push(Hit {
+                contig,
+                start: near[near.len() / 2].0 - self.contigs[contig].start,
+                clouds,
+            });
+        }
+        hits
+    }
+
+    /// Positions of the usable clouds within a read.
+    fn covered(&self, hit: &Hit, length: usize) -> impl Iterator<Item = usize> + '_ {
+        let k = self.k as i64;
+        let seeds = &self.sequences[hit.contig].seeds;
+        let first = (hit.start.max(0) + k - 1) / k;
+        let last = ((hit.start + length as i64) / k).max(first);
+        let end = (last as usize).min(seeds.len());
+        (first as usize..end).filter(|&c| seeds[c].is_some())
+    }
+
+    /// The best hit in each reference with at least `min_matches`.
+    fn best(&self, reads: &[Vec<u8>], min_matches: usize, max_insert: usize) -> Vec<Best> {
+        let k = self.k;
+        // K-mers of each read as it is, and of its reverse complement.
+        let kmers: Vec<[Vec<(usize, u64)>; 2]> = reads
+            .iter()
+            .map(|seq| {
+                let mut plus = vec![];
+                scan(seq, k, |at, code| plus.extend(code.map(|c| (at, c))));
+                let minus = plus
+                    .iter()
+                    .map(|&(at, c)| (seq.len() - k - at, reverse_complement(c, k)))
+                    .collect();
+                [plus, minus]
+            })
+            .collect();
+        let mut best: Vec<Best> = vec![];
+        let mut offer = |contig: usize, start, strand, matches, clouds: usize| {
+            if matches < min_matches {
+                return;
+            }
+            let new = Best {
+                reference: self.contigs[contig].reference,
+                matches,
+                clouds: clouds.max(matches),
+                contig,
+                start,
+                strand,
+            };
+            match best.iter_mut().find(|b| b.reference == new.reference) {
+                Some(old) if old.matches >= new.matches => {}
+                Some(old) => *old = new,
+                None => best.push(new),
+            }
+        };
+        let expected = |seq: &Vec<u8>| seq.len() / k;
+        for strand in [Strand::Plus, Strand::Minus] {
+            let own = strand as usize;
+            let first = self.search(&kmers[0][own]);
+            // The second mate comes from the other strand.
+            let second = match kmers.get(1) {
+                Some(kmers) => self.search(&kmers[1 - own]),
+                None => vec![],
+            };
+            for h in &first {
+                let mate = reads.get(1).map_or(0, expected);
+                let clouds = || self.covered(h, reads[0].len()).count() + mate;
+                if h.clouds.len() >= min_matches {
+                    offer(h.contig, h.start, strand, h.clouds.len(), clouds());
+                }
+                for m in second.iter().filter(|m| m.contig == h.contig) {
+                    let distance = match strand {
+                        Strand::Plus => m.start - h.start,
+                        Strand::Minus => h.start - m.start,
+                    };
+                    if distance < -BAND || distance > max_insert as i64 {
+                        continue;
+                    }
+                    // Mates may overlap; a cloud still counts once.
+                    let both = m.clouds.iter().filter(|c| h.clouds.contains(c)).count();
+                    let matches = h.clouds.len() + m.clouds.len() - both;
+                    if matches >= min_matches {
+                        let a = self.covered(h, reads[0].len());
+                        let mut covered: Vec<usize> =
+                            a.chain(self.covered(m, reads[1].len())).collect();
+                        covered.sort_unstable();
+                        covered.dedup();
+                        offer(
+                            h.contig,
+                            h.start.min(m.start),
+                            strand,
+                            matches,
+                            covered.len(),
+                        );
+                    }
+                }
+            }
+            for m in second.iter().filter(|m| m.clouds.len() >= min_matches) {
+                let clouds = self.covered(m, reads[1].len()).count() + expected(&reads[0]);
+                offer(m.contig, m.start, strand, m.clouds.len(), clouds);
+            }
+        }
+        best.sort_by_key(|b| b.reference);
+        best
+    }
+
+    fn segment(&self, hit: &Best) -> usize {
+        let last = self.sequences[hit.contig].seq.len().saturating_sub(1);
+        let at = (hit.start.max(0) as usize).min(last);
+        self.contigs[hit.contig].segment + at / SEGMENT
+    }
+}
+
+/// Reference, clouds and matches of each hit of a fragment.
+type Pattern = Vec<(usize, usize, usize)>;
+
+/// What was seen of the sample.
+#[derive(Default)]
+struct Tally {
+    fragments: u64,
+    /// Fragments by read lengths.
+    lengths: HashMap<Vec<usize>, u64>,
+    /// Fragments with hits, by segment of the best one.
+    hits: HashMap<(usize, Pattern), u64>,
+    /// Hits of the reversed reads by reference and matches.
+    reversed: HashMap<(usize, usize), u64>,
+}
+
+impl Tally {
+    fn merge(mut self, other: Tally) -> Tally {
+        fn add<K: std::hash::Hash + Eq>(to: &mut HashMap<K, u64>, from: HashMap<K, u64>) {
+            for (key, n) in from {
+                *to.entry(key).or_insert(0) += n;
+            }
+        }
+        if self.fragments < other.fragments {
+            return other.merge(self);
+        }
+        self.fragments += other.fragments;
+        add(&mut self.lengths, other.lengths);
+        add(&mut self.hits, other.hits);
+        add(&mut self.reversed, other.reversed);
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    pub reference: String,
+    /// Fragments with a hit; those with hits in several references are split.
+    pub hits: f64,
+    /// Fragments that have a hit if reversed: the number expected by chance.
+    pub hits_reversed: u64,
+    /// Fraction of the fragments that come from genomes like this one, corrected for fragments
+    /// without a hit and for hits by chance. Absent without hits.
+    pub fraction: Option<Estimate>,
+    /// The same with only one model of how divergence varies between reads: a beta distribution of
+    /// the match rate, or a gamma distribution of the substitution rate. `fraction` is that of the
+    /// model that fits better, with an interval that covers both.
+    pub fraction_beta: Option<Estimate>,
+    pub fraction_gamma: Option<Estimate>,
+    /// Estimated chance that such a fragment has a hit.
+    pub sensitivity: Option<f64>,
+    /// Mean divergence of these fragments, including sequencing errors.
+    pub kappa_ud: Option<Estimate>,
+    pub kappa_cud: Option<Estimate>,
+    /// False if there are too few hits, or if they are too diverged to extrapolate to the rest.
+    pub reliable: bool,
+    /// Hits by number of matching clouds.
+    pub by_matches: BTreeMap<usize, f64>,
+    pub by_matches_reversed: BTreeMap<usize, u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sample {
+    pub version: String,
+    pub k: usize,
+    pub min_matches: usize,
+    pub paired: bool,
+    /// Reads, or pairs of reads.
+    pub fragments: u64,
+    pub fragments_hit: u64,
+    pub sources: Vec<Source>,
+}
+
+pub const HITS_HEADER: &str = "read\treference\tcontig\tstart\tstrand\tmatches\tclouds";
+
+/// Compares a sample with the references, and writes the hits of each fragment to `table`.
+pub fn compare(
+    references: &[Reference],
+    reads: &Path,
+    mates: Option<&PathBuf>,
+    options: &Options,
+    mut table: Option<(&Path, &mut (dyn Write + Send))>,
+) -> Result<Sample> {
+    let paired = mates.is_some();
+    let min_matches = options.min_matches.unwrap_or(if paired { 3 } else { 2 });
+    if min_matches == 0 {
+        return Err(Error::Invalid("min_matches must be at least 1".into()));
+    }
+    let index = ReadIndex::new(references, options)?;
+    let mut input = Input::open(reads, mates)?;
+    let mut tally = Tally::default();
+    let wanted = table.is_some();
+    if let Some((path, out)) = &mut table {
+        writeln!(out, "{HITS_HEADER}").map_err(Error::io(path))?;
+    }
+    let mut batch = input.batch()?;
+    while !batch.is_empty() {
+        let search = || {
+            let chunks: Vec<(Tally, String)> = batch
+                .par_chunks(256)
+                .map(|chunk| tally_chunk(&index, chunk, min_matches, options.max_insert, wanted))
+                .collect();
+            chunks
+        };
+        let (chunks, next) = rayon::join(search, || input.batch());
+        for (part, text) in chunks {
+            tally = tally.merge(part);
+            if let Some((path, out)) = &mut table {
+                out.write_all(text.as_bytes()).map_err(Error::io(path))?;
+            }
+        }
+        batch = next?;
+    }
+    if tally.fragments == 0 {
+        return Err(Error::parse(reads, "no reads"));
+    }
+    Ok(Sample {
+        version: env!("CARGO_PKG_VERSION").into(),
+        k: options.k,
+        min_matches,
+        paired,
+        fragments: tally.fragments,
+        fragments_hit: tally.hits.values().sum(),
+        sources: estimate(&index, &tally, min_matches),
+    })
+}
+
+fn tally_chunk(
+    index: &ReadIndex,
+    chunk: &[Fragment],
+    min_matches: usize,
+    max_insert: usize,
+    wanted: bool,
+) -> (Tally, String) {
+    let mut tally = Tally::default();
+    let mut text = String::new();
+    for f in chunk {
+        tally.fragments += 1;
+        let lengths = f.reads.iter().map(Vec::len).collect();
+        *tally.lengths.entry(lengths).or_insert(0) += 1;
+        let best = index.best(&f.reads, min_matches, max_insert);
+        if let Some(top) = best
+            .iter()
+            .max_by_key(|b| (b.matches, std::cmp::Reverse(b.reference)))
+        {
+            let pattern = best
+                .iter()
+                .map(|b| (b.reference, b.clouds, b.matches))
+                .collect();
+            let key = (index.segment(top), pattern);
+            *tally.hits.entry(key).or_insert(0) += 1;
+        }
+        if wanted {
+            for b in &best {
+                text += &format!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    f.name,
+                    index.references[b.reference].name,
+                    index.sequences[b.contig].name,
+                    b.start,
+                    b.strand,
+                    b.matches,
+                    b.clouds
+                );
+            }
+        }
+        let reversed: Vec<Vec<u8>> = f
+            .reads
+            .iter()
+            .map(|r| r.iter().rev().copied().collect())
+            .collect();
+        for b in index.best(&reversed, min_matches, max_insert) {
+            *tally.reversed.entry((b.reference, b.matches)).or_insert(0) += 1;
+        }
+    }
+    (tally, text)
+}
+
+/// Hits of one segment with the same pattern.
+struct Seen {
+    pattern: Pattern,
+    count: f64,
+}
+
+/// How the match rate of clouds varies between reads.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// Beta distribution of the match rate.
+    Beta,
+    /// Gamma distribution of the substitution rate.
+    Gamma,
+}
+
+/// Logarithms of the expected numbers of substitutions per cloud over which `Gamma` sums.
+fn grid() -> impl Iterator<Item = f64> {
+    (0..=110).map(|i| -8.0 + 0.1 * f64::from(i))
+}
+
+/// Largest shape of a gamma distribution that the grid resolves.
+const MAX_SHAPE: f64 = 100.0;
+/// Largest mean number of substitutions per cloud.
+const MAX_MEAN: f64 = 12.0;
+
+/// Weights of the points of the grid.
+fn weights(point: &Point) -> Vec<f64> {
+    let sigmoid = |x: f64| 1.0 / (1.0 + (-x).exp());
+    let mean = MAX_MEAN * sigmoid(point[1]);
+    let shape = MAX_SHAPE * sigmoid(-point[2]);
+    let logs: Vec<f64> = grid().map(|x| shape * (x - x.exp() / mean)).collect();
+    let most = logs.iter().copied().fold(f64::MIN, f64::max);
+    let mut out: Vec<f64> = logs.iter().map(|l| (l - most).exp()).collect();
+    let sum: f64 = out.iter().sum();
+    out.iter_mut().for_each(|w| *w /= sum);
+    out
+}
+
+/// For each number of clouds `n`, the chance of `m` matches at each point of the grid.
+struct Binomials(Vec<Vec<Vec<f64>>>);
+
+impl Binomials {
+    fn new(most: usize) -> Self {
+        let rates: Vec<f64> = grid().map(|x| (-x.exp()).exp()).collect();
+        let of = |n: usize| {
+            let mut choose = 1.0;
+            (0..=n)
+                .map(|m| {
+                    if m > 0 {
+                        choose *= (n - m + 1) as f64 / m as f64;
+                    }
+                    let chance =
+                        |p: &f64| choose * p.powi(m as i32) * (1.0 - p).powi((n - m) as i32);
+                    rates.iter().map(chance).collect()
+                })
+                .collect()
+        };
+        Binomials((0..=most).map(of).collect())
+    }
+}
+
+/// The parameters of one reference.
+#[derive(Clone, Copy)]
+struct Fit {
+    point: Point,
+    fraction: f64,
+    log_likelihood: f64,
+}
+
+/// Fragments that cover the same number of clouds, by matches; 0 stands for no hit.
+struct Group {
+    clouds: usize,
+    counts: Vec<(usize, f64)>,
+}
+
+struct Sampled<'a> {
+    shape: Shape,
+    binomials: &'a Binomials,
+    k: usize,
+    fragments: f64,
+    /// Fraction of the fragments that cover each number of clouds.
+    clouds: &'a BTreeMap<usize, f64>,
+    min_matches: usize,
+    /// Hits by chance per fragment, by reference and matches.
+    random: Vec<Vec<f64>>,
+}
+
+impl Sampled<'_> {
+    /// Chance of each number of matches in a read from the genome that covers `n` clouds.
+    fn chances(&self, point: &Point, n: usize) -> Vec<f64> {
+        match self.shape {
+            Shape::Beta => {
+                let (_, a, b) = natural(point);
+                let mut p = (0..n).fold(1.0, |p, i| p * (b + i as f64) / (a + b + i as f64));
+                (0..=n)
+                    .map(|m| {
+                        let now = p;
+                        if m < n {
+                            let left = (n - m) as f64;
+                            p *= left / (m + 1) as f64 * (a + m as f64) / (left - 1.0 + b);
+                        }
+                        now
+                    })
+                    .collect()
+            }
+            Shape::Gamma => {
+                let weights = weights(point);
+                let mean = |at: &Vec<f64>| at.iter().zip(&weights).map(|(p, w)| p * w).sum();
+                self.binomials.0[n].iter().map(mean).collect()
+            }
+        }
+    }
+
+    fn log_likelihood(&self, r: usize, groups: &[Group], point: &Point) -> f64 {
+        let absent = natural(point).0;
+        let random = &self.random[r];
+        let random_total: f64 = random.iter().sum();
+        let mut sum = 0.0;
+        for g in groups {
+            let chances = self.chances(point, g.clouds);
+            let missed: f64 = chances.iter().take(self.min_matches).sum();
+            for &(m, count) in &g.counts {
+                let likelihood = if m == 0 {
+                    absent * (1.0 - random_total).max(0.0) + (1.0 - absent) * missed
+                } else {
+                    let random = random.get(m).copied().unwrap_or(0.0);
+                    absent * random + (1.0 - absent) * chances[m]
+                };
+                sum += count * likelihood.max(1e-300).ln();
+            }
+        }
+        sum
+    }
+
+    /// Fraction, and the two kappas.
+    fn values(&self, point: &Point) -> [f64; 3] {
+        match self.shape {
+            Shape::Beta => {
+                let q = quantities(point, 0.0, self.k);
+                [1.0 - q[0], q[2], q[3]]
+            }
+            Shape::Gamma => {
+                let weights = weights(point);
+                let kappa = |sites: f64| {
+                    let changed = |(x, w): (f64, &f64)| w * -(-x.exp() / sites).exp_m1();
+                    grid().zip(&weights).map(changed).sum()
+                };
+                let k = self.k as f64;
+                [1.0 - natural(point).0, kappa(k), kappa(k / 3.0)]
+            }
+        }
+    }
+
+    /// Splits hits between references, then fits each; repeated until the split is stable.
+    fn fit(&self, seen: &[(&Seen, f64)], start: &[Option<Fit>], rough: bool) -> Vec<Option<Fit>> {
+        let mut fits = start.to_vec();
+        let several = seen.iter().any(|(s, _)| s.pattern.len() > 1);
+        let rounds = match (several, rough) {
+            (false, _) => 1,
+            (true, true) => 5,
+            (true, false) => 100,
+        };
+        for _ in 0..rounds {
+            let groups = self.split(seen, &fits);
+            let mut change: f64 = 0.0;
+            for (r, (groups, hits)) in groups.iter().enumerate() {
+                let old = fits[r].map_or(0.0, |f| f.fraction);
+                fits[r] = self.fit_one(r, groups, *hits, fits[r], rough);
+                let new = fits[r].map_or(0.0, |f| f.fraction);
+                change = change.max((new - old).abs() / new.max(1e-9));
+            }
+            if change < 1e-4 {
+                break;
+            }
+        }
+        fits
+    }
+
+    /// `chances` of every reference and number of clouds.
+    fn all_chances(&self, fits: &[Option<Fit>]) -> Vec<Vec<Vec<f64>>> {
+        let of = |f: &Fit| {
+            (0..self.binomials.0.len())
+                .map(|n| self.chances(&f.point, n))
+                .collect()
+        };
+        fits.iter().map(|f| f.as_ref().map_or(vec![], of)).collect()
+    }
+
+    /// Share of each hit of a pattern that belongs to each of its references.
+    fn shares(
+        &self,
+        pattern: &Pattern,
+        fits: &[Option<Fit>],
+        chances: &[Vec<Vec<f64>>],
+    ) -> Vec<f64> {
+        let most = pattern.iter().map(|p| p.2).max().unwrap_or(0);
+        let weights: Vec<f64> = pattern
+            .iter()
+            .map(|&(r, n, m)| {
+                let expected =
+                    fits[r].map_or(1.0, |f| f.fraction.max(1e-9) * chances[r][n][m].max(1e-30));
+                expected * (PREFERENCE * (m as f64 - most as f64)).exp()
+            })
+            .collect();
+        let sum: f64 = weights.iter().sum();
+        weights.iter().map(|w| w / sum).collect()
+    }
+
+    fn split(&self, seen: &[(&Seen, f64)], fits: &[Option<Fit>]) -> Vec<(Vec<Group>, f64)> {
+        let chances = self.all_chances(fits);
+        let mut counts = vec![BTreeMap::<usize, BTreeMap<usize, f64>>::new(); self.random.len()];
+        for (s, times) in seen {
+            let shares = self.shares(&s.pattern, fits, &chances);
+            for (&(r, n, m), share) in s.pattern.iter().zip(shares) {
+                *counts[r].entry(n).or_default().entry(m).or_insert(0.0) += times * s.count * share;
+            }
+        }
+        counts
+            .into_iter()
+            .map(|mut by_clouds| {
+                let hits: f64 = by_clouds.values().flat_map(BTreeMap::values).sum();
+                // Fragments without a hit, by the number of clouds they would cover. Mates may overlap,
+                // so the numbers do not match exactly and are scaled to the right total.
+                let mut missed: Vec<(usize, f64)> = self
+                    .clouds
+                    .iter()
+                    .map(|(&n, share)| {
+                        let hits: f64 = by_clouds.get(&n).map_or(0.0, |m| m.values().sum());
+                        (n, (share * self.fragments - hits).max(0.0))
+                    })
+                    .collect();
+                let total: f64 = missed.iter().map(|m| m.1).sum();
+                let scale = (self.fragments - hits).max(0.0) / total.max(1e-9);
+                missed.iter_mut().for_each(|m| m.1 *= scale);
+                for (n, count) in missed {
+                    by_clouds.entry(n).or_default().insert(0, count);
+                }
+                let groups = by_clouds
+                    .into_iter()
+                    .map(|(clouds, counts)| Group {
+                        clouds,
+                        counts: counts.into_iter().collect(),
+                    })
+                    .collect();
+                (groups, hits)
+            })
+            .collect()
+    }
+
+    fn fit_one(
+        &self,
+        r: usize,
+        groups: &[Group],
+        hits: f64,
+        start: Option<Fit>,
+        rough: bool,
+    ) -> Option<Fit> {
+        if hits <= 0.0 {
+            return None;
+        }
+        // Weak pull towards the middle keeps parameters without information finite.
+        let cost = |p: &Point| {
+            let far: f64 = p.iter().map(|x| (x / 14.0).powi(2)).sum();
+            0.01 * far - self.log_likelihood(r, groups, p)
+        };
+        let point = match start {
+            Some(f) => minimize(cost, f.point, 0.2, if rough { 1e-3 } else { 1e-7 }),
+            None => {
+                let (mut matched, mut clouds) = (0.0, 0.0);
+                for g in groups {
+                    for &(m, count) in g.counts.iter().filter(|c| c.0 > 0) {
+                        matched += m as f64 * count;
+                        clouds += g.clouds as f64 * count;
+                    }
+                }
+                let absent = (1.0 - hits / self.fragments).clamp(1e-6, 1.0 - 1e-6);
+                let rate = (matched / clouds).clamp(0.001, 0.999);
+                // Hits with few matches may be typical or the upper tail: start from both.
+                [rate, rate * 0.5]
+                    .map(|rate| {
+                        let level = match self.shape {
+                            Shape::Beta => logit(rate),
+                            Shape::Gamma => logit(-rate.ln() / MAX_MEAN),
+                        };
+                        minimize(cost, [logit(absent), level, -3.0], 1.0, 1e-7)
+                    })
+                    .into_iter()
+                    .min_by(|a, b| cost(a).total_cmp(&cost(b)))?
+            }
+        };
+        Some(Fit {
+            point,
+            fraction: self.values(&point)[0],
+            log_likelihood: self.log_likelihood(r, groups, &point),
+        })
+    }
+}
+
+/// Counts of the hits of all fragments, by reference and matches.
+type ByMatches = Vec<BTreeMap<usize, f64>>;
+
+/// Results with one model.
+struct Outcome {
+    fits: Vec<Option<Fit>>,
+    split: ByMatches,
+    /// Fraction and the two kappas of each reference.
+    estimates: Vec<Option<[Estimate; 3]>>,
+}
+
+/// A resampled data set.
+struct Replicate {
+    /// How often each segment is used.
+    times: Vec<f64>,
+    fragments: f64,
+    random: Vec<Vec<f64>>,
+}
+
+fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source> {
+    let k = index.k;
+    let references = index.references.len();
+    let fragments = tally.fragments as f64;
+    let mut clouds: BTreeMap<usize, f64> = BTreeMap::new();
+    // Sorted, so that sums do not depend on the order of the map.
+    let lengths: BTreeMap<_, _> = tally.lengths.iter().collect();
+    for (lengths, &count) in lengths {
+        // A read starts at any base of a cloud with equal chance.
+        let mut covered = BTreeMap::from([(0usize, count as f64 / fragments)]);
+        for &length in lengths {
+            let mut next = BTreeMap::new();
+            for (n, share) in covered {
+                for offset in 0..k {
+                    let more = length.saturating_sub(offset) / k;
+                    *next.entry(n + more).or_insert(0.0) += share / k as f64;
+                }
+            }
+            covered = next;
+        }
+        for (n, share) in covered {
+            *clouds.entry(n).or_insert(0.0) += share;
+        }
+    }
+    let mut segments: Vec<Vec<Seen>> = index.segments.iter().map(|_| vec![]).collect();
+    let mut hits: Vec<_> = tally.hits.iter().collect();
+    hits.sort();
+    let mut most = clouds.keys().last().copied().unwrap_or(0);
+    for ((segment, pattern), &count) in hits {
+        most = pattern.iter().fold(most, |most, p| most.max(p.1));
+        segments[*segment].push(Seen {
+            pattern: pattern.clone(),
+            count: count as f64,
+        });
+    }
+    let mut reversed = vec![BTreeMap::new(); references];
+    for (&(r, m), &count) in &tally.reversed {
+        reversed[r].insert(m, count);
+    }
+    let rates = |count: &mut dyn FnMut(u64) -> f64| -> Vec<Vec<f64>> {
+        let mut out = vec![vec![0.0; most + 1]; references];
+        for (rates, by) in out.iter_mut().zip(&reversed) {
+            for (&m, &n) in by {
+                rates[m.min(most)] += count(n) / fragments;
+            }
+        }
+        out
+    };
+
+    // Segments are resampled within each reference. Hits by chance, and fragments without a hit, vary
+    // independently of them.
+    let of_reference: Vec<Vec<usize>> = (0..references)
+        .map(|r| {
+            let own = |s: &usize| index.segments[*s] == r;
+            (0..index.segments.len()).filter(own).collect()
+        })
+        .collect();
+    let hits_of: Vec<f64> = segments
+        .iter()
+        .map(|s| s.iter().map(|s| s.count).sum())
+        .collect();
+    let without = fragments - hits_of.iter().sum::<f64>();
+    let mut rng = Rng(1);
+    let replicates: Vec<Replicate> = (0..REPLICATES)
+        .map(|_| {
+            let mut times = vec![0.0; segments.len()];
+            for own in &of_reference {
+                for _ in own {
+                    times[own[rng.below(own.len())]] += 1.0;
+                }
+            }
+            let hits: f64 = times.iter().zip(&hits_of).map(|(t, n)| t * n).sum();
+            Replicate {
+                times,
+                fragments: (hits + poisson(&mut rng, without)).max(1.0),
+                random: rates(&mut |n| poisson(&mut rng, n as f64)),
+            }
+        })
+        .collect();
+
+    let binomials = Binomials::new(most);
+    let random = rates(&mut |n| n as f64);
+    let outcome = |shape: Shape| {
+        let sampled = Sampled {
+            shape,
+            binomials: &binomials,
+            k,
+            fragments,
+            clouds: &clouds,
+            min_matches,
+            random: random.clone(),
+        };
+        let all: Vec<(&Seen, f64)> = segments.iter().flatten().map(|s| (s, 1.0)).collect();
+        let fits = sampled.fit(&all, &vec![None; references], false);
+        let chances = sampled.all_chances(&fits);
+        let mut split = vec![BTreeMap::new(); references];
+        for (s, _) in &all {
+            let shares = sampled.shares(&s.pattern, &fits, &chances);
+            for (&(r, _, m), share) in s.pattern.iter().zip(shares) {
+                *split[r].entry(m).or_insert(0.0) += s.count * share;
+            }
+        }
+        let values: Vec<Vec<Option<[f64; 3]>>> = replicates
+            .par_iter()
+            .map(|replicate| {
+                let sampled = Sampled {
+                    random: replicate.random.clone(),
+                    fragments: replicate.fragments,
+                    ..sampled
+                };
+                let seen: Vec<(&Seen, f64)> = segments
+                    .iter()
+                    .zip(&replicate.times)
+                    .filter(|(_, &t)| t > 0.0)
+                    .flat_map(|(s, &t)| s.iter().map(move |s| (s, t)))
+                    .collect();
+                let fits = sampled.fit(&seen, &fits, true);
+                fits.iter()
+                    .map(|f| f.map(|f| sampled.values(&f.point)))
+                    .collect()
+            })
+            .collect();
+        let estimates = (0..references)
+            .map(|r| {
+                let best = sampled.values(&fits[r]?.point);
+                Some([0, 1, 2].map(|i| {
+                    // Without hits, nothing comes from the reference and its divergence is unknown.
+                    let mut all: Vec<f64> = values
+                        .iter()
+                        .filter_map(|v| v[r].map_or((i == 0).then_some(0.0), |v| Some(v[i])))
+                        .collect();
+                    all.sort_by(f64::total_cmp);
+                    let at =
+                        |q: f64| all.get((q * all.len().saturating_sub(1) as f64).round() as usize);
+                    Estimate {
+                        value: best[i],
+                        low: at(0.025).copied().unwrap_or(0.0),
+                        high: at(0.975).copied().unwrap_or(1.0),
+                    }
+                }))
+            })
+            .collect();
+        Outcome {
+            fits,
+            split,
+            estimates,
+        }
+    };
+    let (beta, gamma) = rayon::join(|| outcome(Shape::Beta), || outcome(Shape::Gamma));
+
+    (0..references)
+        .map(|r| {
+            let likelihood = |o: &Outcome| o.fits[r].map_or(f64::MIN, |f| f.log_likelihood);
+            let (best, other) = if likelihood(&beta) > likelihood(&gamma) {
+                (&beta, &gamma)
+            } else {
+                (&gamma, &beta)
+            };
+            let both = |i: usize| {
+                let (a, b) = (best.estimates[r]?[i], other.estimates[r].map(|e| e[i]));
+                Some(Estimate {
+                    value: a.value,
+                    low: b.map_or(a.low, |b| a.low.min(b.low)),
+                    high: b.map_or(a.high, |b| a.high.max(b.high)),
+                })
+            };
+            let mut fraction = both(0);
+            if let Some(f) = &mut fraction {
+                // Less than one fragment cannot be told from none.
+                if f.low * fragments < 1.0 {
+                    f.low = 0.0;
+                }
+            }
+            let kappa_ud = both(1);
+            let hits: f64 = best.split[r].values().sum();
+            let hits_reversed = reversed[r].values().sum::<u64>();
+            let sensitivity = |f: Estimate| {
+                let by_chance = hits_reversed as f64 * (1.0 - f.value);
+                ((hits - by_chance) / fragments / f.value).clamp(0.0, 1.0)
+            };
+            let sensitivity = fraction.filter(|f| f.value > 0.0).map(sensitivity);
+            let reliable = fraction.zip(kappa_ud).is_some_and(|(f, kappa)| {
+                hits - hits_reversed as f64 >= 50.0
+                    && f.high <= 2.0 * f.low
+                    && sensitivity.is_some_and(|s| s >= MIN_SENSITIVITY)
+                    && kappa.high - kappa.low <= 0.05
+            });
+            Source {
+                reference: index.references[r].name.clone(),
+                hits,
+                hits_reversed,
+                sensitivity,
+                fraction,
+                fraction_beta: beta.estimates[r].map(|e| e[0]),
+                fraction_gamma: gamma.estimates[r].map(|e| e[0]),
+                kappa_ud,
+                kappa_cud: both(2),
+                reliable,
+                by_matches: best.split[r].clone(),
+                by_matches_reversed: reversed[r].clone(),
+            }
+        })
+        .collect()
+}
+
+/// A Poisson number with the given mean.
+fn poisson(rng: &mut Rng, mean: f64) -> f64 {
+    let mut uniform = || (rng.below(1 << 53) as f64 + 0.5) / (1u64 << 53) as f64;
+    if mean > 100.0 {
+        // Box-Muller; the normal approximation is close enough here.
+        let normal = (-2.0 * uniform().ln()).sqrt() * (std::f64::consts::TAU * uniform()).cos();
+        return (mean + mean.sqrt() * normal).round().max(0.0);
+    }
+    let (limit, mut product, mut n) = ((-mean).exp(), uniform(), 0.0);
+    while product > limit {
+        product *= uniform();
+        n += 1.0;
+    }
+    n
+}
+
+/// Reads FASTA or FASTQ, plain or gzipped, one record at a time.
+struct Records {
+    path: PathBuf,
+    input: Box<dyn BufRead + Send>,
+    line: Vec<u8>,
+    number: usize,
+    fastq: bool,
+    /// Header of the next FASTA record.
+    next: Option<Vec<u8>>,
+}
+
+impl Records {
+    fn open(path: &Path) -> Result<Self> {
+        let file = std::fs::File::open(path).map_err(Error::io(path))?;
+        let mut plain = BufReader::with_capacity(1 << 20, file);
+        let zipped = plain
+            .fill_buf()
+            .map_err(Error::io(path))?
+            .starts_with(&[0x1f, 0x8b]);
+        let mut input: Box<dyn BufRead + Send> = if zipped {
+            let unzip: Box<dyn Read + Send> = Box::new(MultiGzDecoder::new(plain));
+            Box::new(BufReader::with_capacity(1 << 20, unzip))
+        } else {
+            Box::new(plain)
+        };
+        let first = input.fill_buf().map_err(Error::io(path))?.first().copied();
+        let fastq = match first {
+            Some(b'@') => true,
+            Some(b'>') | None => false,
+            _ => return Err(Error::parse(path, "neither FASTA nor FASTQ")),
+        };
+        Ok(Records {
+            path: path.to_owned(),
+            input,
+            line: vec![],
+            number: 0,
+            fastq,
+            next: None,
+        })
+    }
+
+    /// Reads a line without its end; false at the end of the file.
+    fn read_line(&mut self) -> Result<bool> {
+        self.line.clear();
+        let n = self
+            .input
+            .read_until(b'\n', &mut self.line)
+            .map_err(Error::io(&self.path))?;
+        self.number += 1;
+        while self.line.last().is_some_and(u8::is_ascii_whitespace) {
+            self.line.pop();
+        }
+        Ok(n > 0)
+    }
+
+    fn bad(&self, message: &str) -> Error {
+        Error::parse(&self.path, format!("line {}: {message}", self.number))
+    }
+
+    fn name(&self, header: &[u8]) -> Result<String> {
+        let header = String::from_utf8_lossy(header);
+        let name = header.split_whitespace().next();
+        name.map(str::to_owned)
+            .ok_or_else(|| self.bad("read without a name"))
+    }
+
+    fn bases(&self) -> Result<Vec<u8>> {
+        if !self
+            .line
+            .iter()
+            .all(|b| b.is_ascii_alphabetic() || b"-*.".contains(b))
+        {
+            return Err(self.bad("unexpected character in a sequence"));
+        }
+        Ok(self.line.to_ascii_uppercase())
+    }
+
+    fn record(&mut self) -> Result<Option<(String, Vec<u8>)>> {
+        if self.fastq {
+            loop {
+                if !self.read_line()? {
+                    return Ok(None);
+                }
+                if !self.line.is_empty() {
+                    break;
+                }
+            }
+            let Some(header) = self.line.strip_prefix(b"@") else {
+                return Err(self.bad("expected a line starting with @"));
+            };
+            let name = self.name(header)?;
+            if !self.read_line()? {
+                return Err(self.bad("incomplete record"));
+            }
+            let seq = self.bases()?;
+            if !self.read_line()? || !self.line.starts_with(b"+") {
+                return Err(self.bad("expected a line starting with +"));
+            }
+            self.read_line()?;
+            if self.line.len() != seq.len() {
+                return Err(self.bad("quality and sequence lengths differ"));
+            }
+            return Ok(Some((name, seq)));
+        }
+        let header = match self.next.take() {
+            Some(header) => header,
+            None if self.read_line()? => self.line.clone(),
+            None => return Ok(None),
+        };
+        let name = self.name(&header[1..])?;
+        let mut seq = vec![];
+        while self.read_line()? {
+            if self.line.starts_with(b">") {
+                self.next = Some(self.line.clone());
+                break;
+            }
+            seq.extend(self.bases()?);
+        }
+        Ok(Some((name, seq)))
+    }
+}
+
+struct Input {
+    reads: Records,
+    mates: Option<Records>,
+}
+
+impl Input {
+    fn open(reads: &Path, mates: Option<&PathBuf>) -> Result<Self> {
+        Ok(Input {
+            reads: Records::open(reads)?,
+            mates: mates.map(|m| Records::open(m)).transpose()?,
+        })
+    }
+
+    fn batch(&mut self) -> Result<Vec<Fragment>> {
+        let mut out = vec![];
+        while out.len() < BATCH {
+            let first = self.reads.record()?;
+            let Some(mates) = &mut self.mates else {
+                match first {
+                    Some((name, seq)) => out.push(Fragment {
+                        name,
+                        reads: vec![seq],
+                    }),
+                    None => break,
+                }
+                continue;
+            };
+            match (first, mates.record()?) {
+                (Some((name, a)), Some((other, b))) => {
+                    let plain = |s: &str| {
+                        let cut = s.strip_suffix("/1").or(s.strip_suffix("/2"));
+                        cut.unwrap_or(s).to_owned()
+                    };
+                    if plain(&name) != plain(&other) {
+                        return Err(mates.bad(&format!("{other} is not the mate of {name}")));
+                    }
+                    out.push(Fragment {
+                        name,
+                        reads: vec![a, b],
+                    });
+                }
+                (None, None) => break,
+                _ => return Err(mates.bad("the two files have different numbers of reads")),
+            }
+        }
+        Ok(out)
+    }
+}

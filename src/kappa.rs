@@ -83,18 +83,18 @@ struct Model<'a> {
 
 /// Unconstrained parameters: logits of the absent fraction, of the mean match rate and of the
 /// correlation of clouds in a storm.
-type Point = [f64; 3];
+pub(crate) type Point = [f64; 3];
 
 fn logistic(x: f64) -> f64 {
     1.0 / (1.0 + (-x).exp())
 }
 
-fn logit(p: f64) -> f64 {
+pub(crate) fn logit(p: f64) -> f64 {
     (p / (1.0 - p)).ln()
 }
 
 /// Absent fraction and the two beta parameters.
-fn natural(p: &Point) -> (f64, f64, f64) {
+pub(crate) fn natural(p: &Point) -> (f64, f64, f64) {
     let bounded = |x: f64| logistic(x.clamp(-14.0, 14.0));
     let (absent, mean, correlation) = (bounded(p[0]), bounded(p[1]), bounded(p[2].min(4.0)));
     let size = (1.0 - correlation) / correlation;
@@ -148,7 +148,12 @@ impl Model<'_> {
 }
 
 /// Nelder-Mead, until the costs of the simplex are within `tolerance`.
-fn minimize(cost: impl Fn(&Point) -> f64, start: Point, step: f64, tolerance: f64) -> Point {
+pub(crate) fn minimize(
+    cost: impl Fn(&Point) -> f64,
+    start: Point,
+    step: f64,
+    tolerance: f64,
+) -> Point {
     let mut simplex: Vec<(f64, Point)> = (0..4)
         .map(|i| {
             let mut p = start;
@@ -214,7 +219,7 @@ fn ln_gamma_ratio(mut x: f64, d: f64) -> f64 {
 }
 
 /// Absent fraction, match rate and the two kappas.
-fn quantities(point: &Point, chance: f64, k: usize) -> [f64; 4] {
+pub(crate) fn quantities(point: &Point, chance: f64, k: usize) -> [f64; 4] {
     let (absent, a, b) = natural(point);
     // Mean of `P^power` over storms.
     let moment = |power: f64| (ln_gamma_ratio(a, power) - ln_gamma_ratio(a + b, power)).exp();
@@ -226,10 +231,10 @@ fn quantities(point: &Point, chance: f64, k: usize) -> [f64; 4] {
 }
 
 /// Small deterministic generator (splitmix64).
-struct Rng(u64);
+pub(crate) struct Rng(pub u64);
 
 impl Rng {
-    fn below(&mut self, n: usize) -> usize {
+    pub fn below(&mut self, n: usize) -> usize {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

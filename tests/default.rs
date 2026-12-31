@@ -766,3 +766,165 @@ fn expanded_clouds_find_more_and_do_not_depend_on_order() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("another seed"));
 }
+
+mod reads {
+    use super::*;
+    use riffstorm::reads::{compare, Options, Reference, Sample, HITS_HEADER};
+
+    const OPTIONS: Options = Options {
+        k: 12,
+        min_matches: None,
+        max_insert: 1000,
+        max_occurrences: None,
+    };
+
+    fn reference(name: &str, seq: &str) -> Reference {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("{name}.fna"));
+        std::fs::write(&path, format!(">c\n{seq}\n")).unwrap();
+        let g = riffstorm::io::read(&path, &Params::default()).unwrap();
+        Reference {
+            name: g.name,
+            contigs: g.contigs,
+        }
+    }
+
+    /// Fragments of 300 bases every `step` bases, alternating between strands, as FASTA of both mates.
+    fn pairs(seq: &str, step: usize, name: &str) -> [String; 2] {
+        let mut out = [String::new(), String::new()];
+        for (i, at) in (0..seq.len() - 300).step_by(step).enumerate() {
+            let mut fragment = seq[at..at + 300].to_owned();
+            if i % 2 == 1 {
+                fragment = reverse_complement(&fragment);
+            }
+            out[0] += &format!(">{name}{at}/1\n{}\n", &fragment[..150]);
+            let mate = reverse_complement(&fragment[150..]);
+            out[1] += &format!(">{name}{at}/2\n{mate}\n");
+        }
+        out
+    }
+
+    fn run(
+        references: &[Reference],
+        files: &[&str],
+        options: &Options,
+    ) -> riffstorm::Result<(Sample, String)> {
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = (0..files.len())
+            .map(|i| dir.path().join(format!("{i}")))
+            .collect();
+        for (path, text) in paths.iter().zip(files) {
+            std::fs::write(path, text).unwrap();
+        }
+        let mut table = vec![];
+        let to: &mut (dyn Write + Send) = &mut table;
+        let sample = compare(
+            references,
+            &paths[0],
+            paths.get(1),
+            options,
+            Some((Path::new("table"), to)),
+        )?;
+        Ok((sample, String::from_utf8(table).unwrap()))
+    }
+
+    #[test]
+    fn positions_of_pairs_on_both_strands() {
+        let genome = random(50_000, 5);
+        let [a, b] = pairs(&genome, 500, "r");
+        let (sample, table) = run(&[reference("g", &genome)], &[&a, &b], &OPTIONS).unwrap();
+        assert_eq!((sample.fragments, sample.fragments_hit), (100, 100));
+        let mut lines = table.lines();
+        assert_eq!(lines.next(), Some(HITS_HEADER));
+        for (i, line) in lines.enumerate() {
+            let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(f[0], format!("r{}/1", i * 500));
+            assert_eq!(f[3], (i * 500).to_string(), "{line}");
+            assert_eq!(f[4], if i % 2 == 0 { "+" } else { "-" }, "{line}");
+            // Every cloud within the mates matches.
+            assert_eq!(f[5], f[6], "{line}");
+        }
+    }
+
+    #[test]
+    fn fraction_of_a_mixture() {
+        let genome = random(200_000, 6);
+        let [a, b] = pairs(&genome, 100, "r");
+        let [c, d] = pairs(&random(800_000, 7), 100, "o");
+        let (sample, _) = run(
+            &[reference("g", &genome)],
+            &[&(a + &c), &(b + &d)],
+            &OPTIONS,
+        )
+        .unwrap();
+        let source = &sample.sources[0];
+        let fraction = source.fraction.unwrap();
+        assert!((fraction.value - 0.2).abs() < 0.005, "{fraction:?}");
+        assert!(fraction.low <= 0.2 && 0.2 <= fraction.high, "{fraction:?}");
+        assert!(source.kappa_ud.unwrap().value < 0.002, "{source:?}");
+    }
+
+    #[test]
+    fn reads_shared_by_references_are_split_by_their_own_reads() {
+        // The second half is the same in both; only the first has reads in its own part.
+        let shared = random(100_000, 8);
+        let [one, two] = [9, 10].map(|seed| random(100_000, seed) + &shared);
+        let references = [reference("one", &one), reference("two", &two)];
+        let [a, b] = pairs(&one, 100, "r");
+        let (sample, _) = run(&references, &[&a, &b], &OPTIONS).unwrap();
+        let hits: Vec<f64> = sample.sources.iter().map(|s| s.hits).collect();
+        assert!(hits[0] > 1.8 * 1000.0 && hits[1] < 0.1 * 1000.0, "{hits:?}");
+    }
+
+    #[test]
+    fn results_do_not_depend_on_threads() {
+        let genome = random(100_000, 11);
+        let [a, b] = pairs(&genome, 50, "r");
+        let go = |threads| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build();
+            pool.unwrap().install(|| {
+                let (sample, table) = run(&[reference("g", &genome)], &[&a, &b], &OPTIONS).unwrap();
+                (serde_json::to_string(&sample).unwrap(), table)
+            })
+        };
+        assert_eq!(go(1), go(8));
+    }
+
+    #[test]
+    fn single_reads_as_fastq_and_no_hits() {
+        let genome = random(20_000, 12);
+        let other = random(150, 13);
+        let quality = "I".repeat(150);
+        let text = format!(
+            "@a x\n{}\n+\n{quality}\n@b\n{other}\n+\n{quality}\n",
+            genome[1000..1150].to_lowercase()
+        );
+        let references = [reference("g", &genome), reference("h", &random(20_000, 14))];
+        let (sample, table) = run(&references, &[&text], &OPTIONS).unwrap();
+        assert_eq!((sample.fragments, sample.fragments_hit), (2, 1));
+        assert_eq!(table.lines().count(), 2);
+        assert!(sample.sources[1].fraction.is_none());
+        assert!(!sample.sources[0].reliable);
+    }
+
+    #[test]
+    fn malformed_reads_are_errors() {
+        let g = [reference("g", &random(5_000, 15))];
+        let read = random(100, 16);
+        let fail = |files: &[&str]| run(&g, files, &OPTIONS).err().unwrap().to_string();
+        assert!(fail(&[""]).contains("no reads"));
+        assert!(fail(&["ACGT\n"]).contains("neither"));
+        assert!(fail(&[&format!("@a\n{read}\n+\nII\n")]).contains("line 4"));
+        assert!(fail(&[&format!("@a\n{read}\n")]).contains("line"));
+        let one = format!(">a/1\n{read}\n");
+        assert!(fail(&[&one, &format!(">b/2\n{read}\n")]).contains("not the mate"));
+        assert!(
+            fail(&[&one, &format!(">a/2\n{read}\n>b/2\n{read}\n")]).contains("different numbers")
+        );
+        let options = Options {
+            min_matches: Some(0),
+            ..OPTIONS
+        };
+        assert!(run(&g, &[&one], &options).is_err());
+    }
+}

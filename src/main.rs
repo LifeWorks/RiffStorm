@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -7,6 +8,7 @@ use riffstorm::config::{Config, Format, Params};
 use riffstorm::expand::{self, Clouds};
 use riffstorm::io::Index;
 use riffstorm::performance::Performance;
+use riffstorm::reads;
 use riffstorm::report::{self, Comparison, Summary};
 use riffstorm::significance::Background;
 use riffstorm::{legacy, pipeline, plot, Error, Result};
@@ -25,6 +27,8 @@ enum Command {
     Run(Box<RunArgs>),
     /// Collect variants of a reference's k-mers from related genomes, for `run --clouds`.
     Expand(ExpandArgs),
+    /// Estimate which fraction of the reads of a sample comes from genomes like the references.
+    Reads(ReadsArgs),
     /// Draw a hit table (three panels) as SVG.
     PlotHits { hits: PathBuf, out: PathBuf },
     /// Draw mean matches per hit (or, in the default mode, the match rate in %) from summary.json as an SVG heatmap.
@@ -97,6 +101,39 @@ struct ExpandArgs {
 }
 
 #[derive(Args)]
+struct ReadsArgs {
+    /// Reference genomes in FASTA, optionally gzipped.
+    #[arg(required = true)]
+    references: Vec<PathBuf>,
+    /// Reads in FASTA or FASTQ, optionally gzipped.
+    #[arg(long)]
+    reads: PathBuf,
+    /// The second reads of the pairs, in the same order.
+    #[arg(long)]
+    mates: Option<PathBuf>,
+    /// Output directory.
+    #[arg(short, long)]
+    out_dir: PathBuf,
+    #[arg(short, default_value_t = 12)]
+    k: usize,
+    /// Fewest matching k-mers of a hit [default: 2, or 3 for pairs].
+    #[arg(long)]
+    min_matches: Option<usize>,
+    /// Longest distance between the starts of two mates.
+    #[arg(long, default_value_t = 1000)]
+    max_insert: usize,
+    /// Skip k-mers that occur in more clouds of the references than this.
+    #[arg(long)]
+    max_occurrences: Option<usize>,
+    /// Also write the hits of every read.
+    #[arg(long)]
+    hits: bool,
+    /// Number of threads; 0 uses all available cores. Results do not depend on it.
+    #[arg(short, long, default_value_t = 0)]
+    threads: usize,
+}
+
+#[derive(Args)]
 struct RunArgs {
     /// Sequence files, optionally gzipped; replaces the list in the configuration file.
     genomes: Vec<PathBuf>,
@@ -144,6 +181,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run(*args),
         Command::Expand(args) => expand(&args),
+        Command::Reads(args) => compare_reads(&args),
         Command::PlotHits { hits, out } => {
             report::read_hits_tsv(&hits).and_then(|rows| plot::hits(&rows, &out))
         }
@@ -308,4 +346,58 @@ fn expand(args: &ExpandArgs) -> Result<()> {
             &rounds,
         )
     })
+}
+
+fn compare_reads(args: &ReadsArgs) -> Result<()> {
+    let params = Params {
+        k: args.k,
+        ..Default::default()
+    };
+    let options = reads::Options {
+        k: args.k,
+        min_matches: args.min_matches,
+        max_insert: args.max_insert,
+        max_occurrences: args.max_occurrences,
+    };
+    let out = &args.out_dir;
+    std::fs::create_dir_all(out).map_err(Error::io(out))?;
+    let sample = threads(args.threads)?.install(|| {
+        let mut references = vec![];
+        for g in pipeline::load(&args.references, &params, false)? {
+            for w in &g.warnings {
+                eprintln!("warning: {}: {w}", g.name);
+            }
+            references.push(reads::Reference {
+                name: g.name,
+                contigs: g.contigs,
+            });
+        }
+        let mates = args.mates.as_ref();
+        if !args.hits {
+            return reads::compare(&references, &args.reads, mates, &options, None);
+        }
+        let path = out.join("read_hits.tsv");
+        let file = std::fs::File::create(&path).map_err(Error::io(&path))?;
+        let mut file = std::io::BufWriter::new(file);
+        let table = Some((path.as_path(), &mut file as &mut (dyn Write + Send)));
+        let sample = reads::compare(&references, &args.reads, mates, &options, table)?;
+        file.flush().map_err(Error::io(&path))?;
+        Ok(sample)
+    })?;
+    report::write_json(&out.join("reads.json"), &sample)?;
+    for s in &sample.sources {
+        match (&s.fraction, &s.kappa_ud) {
+            (Some(f), Some(kappa)) => eprintln!(
+                "{}: {:.3}% ({:.3} to {:.3}) of the reads; kappa {:.3}{}",
+                s.reference,
+                100.0 * f.value,
+                100.0 * f.low,
+                100.0 * f.high,
+                kappa.value,
+                if s.reliable { "" } else { "; not reliable" }
+            ),
+            _ => eprintln!("{}: no hits", s.reference),
+        }
+    }
+    Ok(())
 }

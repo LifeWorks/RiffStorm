@@ -88,4 +88,16 @@ Indexing time is proportional to length. Finding hits is not: with twice the len
 times as long, because with a fixed k each k-mer also occurs more often. The O(L) claim of the original
 therefore holds for indexing but not for matching in this range (issue #6).
 
-Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and read sets.
+## Reads
+
+`riffstorm reads` with pairs of 150 bases, 40% of them from the reference (one genome), one run each on a login
+node.
+
+| Pairs | Threads | Time | Peak memory |
+|---|---|---|---|
+| 250,000 | 1 | 7.2 s | 78 MB |
+| 250,000 | 8 | 1.9 s | 107 MB |
+| 1,000,000 | 1 | 27.0 s | 78 MB |
+| 1,000,000 | 8 | 7.0 s | 107 MB |
+
+Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and `reads` with real or gzipped files.

@@ -410,6 +410,13 @@ Parameters: storm 20, boundary 240, good_min 2
 - In the simulation, 2% to 5% of the hits with default parameters are not at the true position, also with seeds
   alone (1% to 3%). The sequence is real, so these may be repeats; this was not checked.
 
+## Reads of a sample
+
+**Not finished.** The validation with `bench/validate_reads.py` (100 repeats per condition) is still running, and
+its results will be added here. A trial with 20 repeats suggests that the 95% intervals cover the true fraction too
+rarely (70%) for a kappa of 0.15 that varies along the genome, when half of the reads come from it.
+The method is described in [READS.md](READS.md).
+
 ## Not tested
 
 Real genome pairs with a known kappa (there are none), genomes other than *Prochlorococcus* as a source of

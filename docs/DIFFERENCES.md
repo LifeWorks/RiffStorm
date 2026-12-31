@@ -49,6 +49,7 @@ Checked by `tests/default.rs`, which first shows each defect in compat mode, and
 | No advice on k; frequent k-mers slow the search | A warning if k is small for the genome; `--max-occurrences` | `small_k_gives_a_warning`, `frequent_kmers_can_be_skipped` |
 | Hits can be misplaced by repeats, share matches, and have no exact positions | `blocks.tsv` with collinear blocks, their positions, divergence and E-values; see [BLOCKS.md](BLOCKS.md). `hits.tsv` keeps the original definition of a hit | `blocks_are_not_misplaced_by_repeats`, `blocks_show_rearrangements`, `one_match_is_not_a_block`, `blocks_cross_diverged_regions` |
 | Clouds are single k-mers | `expand` and `run --clouds` add variants seen in related genomes; off by default; see [CLOUDS.md](CLOUDS.md) | `expanded_clouds_find_more_and_do_not_depend_on_order`, `shared_kmers_are_not_variants` |
+| Reads are treated as a genome of many contigs | `reads` streams them and estimates the fraction that comes from each reference; `run` is unchanged; see [READS.md](READS.md) | the tests in `mod reads` of `tests/default.rs` |
 | The last k-mer of a contig is not used; the seed of a short last storm is off centre and part of the storm is not searched | All k-mers are used and the seed is the middle cloud | `default_seed_is_in_the_middle` |
 | Malformed input and settings that cannot give hits are accepted | Error | `malformed_input_is_an_error`, `bad_input_and_settings_are_errors` |
 | FASTQ: the line after a line starting with `@`, even if that is a quality line | Strict four-line records | `fastq_records` |

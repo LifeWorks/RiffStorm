@@ -18,6 +18,7 @@ pub mod matching;
 pub mod performance;
 pub mod pipeline;
 pub mod plot;
+pub mod reads;
 pub mod report;
 pub mod significance;
 pub mod stats;
