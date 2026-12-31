@@ -1,0 +1,42 @@
+{
+  "GCA_000012465.1_ASM1246v1_genomic": {
+    "GCA_000012465.1_ASM1246v1_genomic": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 95.39561777236761,
+      "NumberOfMatchPoints": 1643,
+      "SequenceLength": 1842899,
+      "StormCount": 1536,
+      "Stormsize": 100,
+      "VarianceMatchScore": 357.8811500901126
+    },
+    "GCA_027359595.1_ASM2735959v1_genomic": {
+      "MaxMatchScore": 95,
+      "MeanMatchScore": 29.0390625,
+      "NumberOfMatchPoints": 1408,
+      "SequenceLength": 1898947,
+      "StormCount": 1536,
+      "Stormsize": 100,
+      "VarianceMatchScore": 184.97004375444197
+    }
+  },
+  "GCA_027359595.1_ASM2735959v1_genomic": {
+    "GCA_000012465.1_ASM1246v1_genomic": {
+      "MaxMatchScore": 95,
+      "MeanMatchScore": 28.686974789915965,
+      "NumberOfMatchPoints": 1428,
+      "SequenceLength": 1842899,
+      "StormCount": 1583,
+      "Stormsize": 100,
+      "VarianceMatchScore": 179.78772090476005
+    },
+    "GCA_027359595.1_ASM2735959v1_genomic": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 95.78677784395474,
+      "NumberOfMatchPoints": 1679,
+      "SequenceLength": 1898947,
+      "StormCount": 1583,
+      "Stormsize": 100,
+      "VarianceMatchScore": 310.07846630997386
+    }
+  }
+}

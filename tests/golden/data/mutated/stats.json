@@ -1,0 +1,42 @@
+{
+  "GCA_ref": {
+    "GCA_ref": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 96.28571428571429,
+      "NumberOfMatchPoints": 21,
+      "SequenceLength": 24500,
+      "StormCount": 21,
+      "Stormsize": 100,
+      "VarianceMatchScore": 289.71428571428476
+    },
+    "GCA_tgt": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 55.75,
+      "NumberOfMatchPoints": 20,
+      "SequenceLength": 27200,
+      "StormCount": 21,
+      "Stormsize": 100,
+      "VarianceMatchScore": 622.5131578947367
+    }
+  },
+  "GCA_tgt": {
+    "GCA_ref": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 58.473684210526315,
+      "NumberOfMatchPoints": 19,
+      "SequenceLength": 24500,
+      "StormCount": 23,
+      "Stormsize": 100,
+      "VarianceMatchScore": 428.8187134502922
+    },
+    "GCA_tgt": {
+      "MaxMatchScore": 100,
+      "MeanMatchScore": 89.25,
+      "NumberOfMatchPoints": 28,
+      "SequenceLength": 27200,
+      "StormCount": 23,
+      "Stormsize": 100,
+      "VarianceMatchScore": 456.93518518518437
+    }
+  }
+}
