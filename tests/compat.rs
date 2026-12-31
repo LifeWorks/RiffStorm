@@ -51,8 +51,7 @@ fn check(case: &str, inputs: PathBuf, params: Params) {
         let expected = std::fs::read_to_string(file).unwrap();
         let sort = case == "multicontig";
         assert!(
-            lines(&report::hits_tsv_compat(result.storms, result.hits), sort)
-                == lines(&expected, sort),
+            lines(&result.hits_tsv(), sort) == lines(&expected, sort),
             "{label}: hits differ"
         );
         match &stats[&c.reference] {

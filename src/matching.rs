@@ -136,7 +136,7 @@ impl Score {
 ///
 /// The order matters: the first match found fixes a hit's location. In compat mode the seed of
 /// a short last storm is off centre and some clouds are never visited, as in the original.
-fn visits(storm: &Storm) -> impl Iterator<Item = (usize, i64)> {
+pub(crate) fn visits(storm: &Storm) -> impl Iterator<Item = (usize, i64)> {
     let (seed, clouds) = (storm.seed_cloud, storm.clouds.len());
     let sides = (1..=clouds / 2).flat_map(move |i| {
         let after = Some(seed + i).filter(|&c| c < clouds);
@@ -262,6 +262,8 @@ mod tests {
         let target = GenomeIndex {
             positions: PositionIndex::new(occ),
             starts: vec![0, 1000],
+            bases: [250; 4],
+            pairs: [[62; 4]; 4],
         };
         let mut out = vec![];
         search_genome(&storm, &target, &p, Strand::Plus, &mut out);

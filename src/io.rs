@@ -7,7 +7,7 @@ use std::path::Path;
 use flate2::read::MultiGzDecoder;
 
 use crate::config::{Format, Params};
-use crate::kmer::{for_each_kmer, scan, Interner, PositionIndex};
+use crate::kmer::{for_each_kmer, scan, Interner, PositionIndex, MAX_K};
 use crate::{Error, Result};
 
 /// Go's `bufio.Scanner` stops at the first line of this many bytes or more.
@@ -25,7 +25,7 @@ pub struct Contig {
 
 #[derive(Debug)]
 pub enum Index {
-    Default(GenomeIndex),
+    Default(Box<GenomeIndex>),
     /// One index per contig, with the original's positions.
     Compat(Vec<PositionIndex<i64>>),
 }
@@ -36,6 +36,10 @@ pub struct GenomeIndex {
     pub positions: PositionIndex<u32>,
     /// Where each contig starts, followed by the total length.
     pub starts: Vec<u32>,
+    /// Numbers of A, C, G and T.
+    pub bases: [u64; 4],
+    /// `pairs[a][b]` is the number of times that base `b` follows `a`.
+    pub pairs: [[u64; 4]; 4],
 }
 
 impl GenomeIndex {
@@ -117,12 +121,34 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
     if short > 0 {
         warnings.push(format!("{short} sequences are shorter than k"));
     }
-    let other = |r: &Record| r.seq.iter().filter(|b| !b"ACGT".contains(b)).count();
-    let other: usize = records.iter().map(other).sum();
+    let mut byte_counts = [0u64; 256];
+    for r in &records {
+        r.seq.iter().for_each(|&b| byte_counts[b as usize] += 1);
+    }
+    let bases = b"ACGT".map(|b| byte_counts[b as usize]);
+    let mut pairs = [[0u64; 4]; 4];
+    for r in &records {
+        scan(&r.seq, 2, |_, code| {
+            if let Some(code) = code {
+                pairs[(code >> 2) as usize][(code & 3) as usize] += 1;
+            }
+        });
+    }
+    let other = length as u64 - bases.iter().sum::<u64>();
     if other > 0 {
         warnings.push(format!(
             "{other} of {length} bases are not ACGT; k-mers containing them are not used"
         ));
+    }
+    // Matches by chance become common, and matching slow, as the length nears 4^k.
+    let suitable = |k: usize| length as f64 <= 4f64.powi(k as i32) / 4.0;
+    if !suitable(params.k) {
+        if let Some(k) = (params.k..=MAX_K).find(|&k| suitable(k)) {
+            warnings.push(format!(
+                "{length} bases are many for k = {}; consider k = {k}",
+                params.k
+            ));
+        }
     }
     let mut occurrences = Vec::with_capacity(length);
     let mut starts = vec![0];
@@ -136,10 +162,12 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
         name: genome_name(path)?,
         sequence_length: length,
         contigs,
-        index: Index::Default(GenomeIndex {
+        index: Index::Default(Box::new(GenomeIndex {
             positions: PositionIndex::new(occurrences),
             starts,
-        }),
+            bases,
+            pairs,
+        })),
         warnings,
     })
 }

@@ -1,5 +1,6 @@
 //! Comparing a set of genomes.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -9,9 +10,10 @@ use crate::config::Params;
 use crate::io::{genome_name, read, read_compat, Genome, Index};
 use crate::kmer::Interner;
 use crate::matching::{find_hits, find_hits_compat, Hit};
-use crate::report::Comparison;
+use crate::report::{hits_tsv, hits_tsv_compat, Comparison};
+use crate::significance::Significance;
 use crate::stats::{summarize_clouds, summarize_compat};
-use crate::storm::{seed_storms, seed_storms_compat, Storm};
+use crate::storm::{mask_frequent, seed_storms, seed_storms_compat, Storm};
 use crate::{Error, Result};
 
 /// Removes repeated files, keeping the first, and rejects distinct files with the same name.
@@ -40,6 +42,11 @@ pub fn unique_genomes(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
 pub fn load(paths: &[PathBuf], params: &Params, compat: bool) -> Result<Vec<Genome>> {
     if compat {
         params.validate()?;
+        if params.max_occurrences.is_some() {
+            return Err(Error::Invalid(
+                "max_occurrences is not available in compat mode".into(),
+            ));
+        }
     } else {
         params.validate_default()?;
     }
@@ -75,6 +82,18 @@ pub struct Compared<'a> {
     pub target: &'a Genome,
     pub storms: &'a [Storm],
     pub hits: &'a [Hit],
+    /// Only in the default mode.
+    pub significance: Option<&'a Significance<'a>>,
+}
+
+impl Compared<'_> {
+    /// The hits table in the format of the mode.
+    pub fn hits_tsv(&self) -> String {
+        match self.significance {
+            None => hits_tsv_compat(self.storms, self.hits),
+            Some(s) => hits_tsv(self.reference, self.target, self.storms, self.hits, s),
+        }
+    }
 }
 
 /// Compares every genome, or only `reference`, with all genomes including itself.
@@ -105,12 +124,31 @@ pub fn compare(
             genomes
                 .par_iter()
                 .map(|target| {
-                    let (hits, cloud_stats) = match &target.index {
-                        Index::Compat(index) => (find_hits_compat(&storms, index, params), None),
+                    let mut storms = Cow::from(&storms);
+                    let (hits, significance, cloud_stats) = match &target.index {
+                        Index::Compat(index) => {
+                            (find_hits_compat(&storms, index, params), None, None)
+                        }
                         Index::Default(index) => {
+                            let (mut unsearchable, mut masked) = (unsearchable, 0);
+                            if let Some(limit) = params.max_occurrences {
+                                let (kept, lost, clouds) =
+                                    mask_frequent(&storms, index, limit, params);
+                                storms = kept.into();
+                                unsearchable += lost;
+                                masked = clouds;
+                            }
                             let hits = find_hits(&storms, index, params);
-                            let stats = summarize_clouds(&storms, unsearchable, &hits, params.k);
-                            (hits, Some(stats))
+                            let significance = Significance::new(&storms, index, params);
+                            let stats = summarize_clouds(
+                                &storms,
+                                unsearchable,
+                                masked,
+                                &hits,
+                                &significance,
+                                params,
+                            );
+                            (hits, Some(significance), Some(stats))
                         }
                     };
                     let compared = Compared {
@@ -126,6 +164,7 @@ pub fn compare(
                         target,
                         storms: &storms,
                         hits: &hits,
+                        significance: significance.as_ref(),
                     };
                     emit(&compared)?;
                     Ok(compared.summary)

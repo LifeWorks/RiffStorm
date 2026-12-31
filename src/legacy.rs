@@ -135,6 +135,7 @@ pub fn load(control: &Path, mode: &Path) -> Result<Legacy> {
             "fasta" => Format::Fasta,
             other => return Err(Error::Invalid(format!("unknown filetype {other:?}"))),
         },
+        ..Default::default()
     };
     let base = control.parent().unwrap_or(Path::new(""));
     let mut genomes = vec![];

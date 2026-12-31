@@ -8,6 +8,7 @@ pub mod config;
 pub mod divergence;
 pub mod error;
 pub mod io;
+pub mod kappa;
 pub mod kmer;
 pub mod legacy;
 pub mod matching;
@@ -15,6 +16,7 @@ pub mod performance;
 pub mod pipeline;
 pub mod plot;
 pub mod report;
+pub mod significance;
 pub mod stats;
 pub mod storm;
 

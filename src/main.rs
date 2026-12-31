@@ -7,6 +7,7 @@ use riffstorm::config::{Config, Format};
 use riffstorm::io::Index;
 use riffstorm::performance::Performance;
 use riffstorm::report::{self, Comparison, Summary};
+use riffstorm::significance::Background;
 use riffstorm::{legacy, pipeline, plot, Error, Result};
 
 /// Alignment-free homology detection with k-mer storms.
@@ -20,7 +21,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Compare genomes and write hit tables and a summary.
-    Run(RunArgs),
+    Run(Box<RunArgs>),
     /// Draw a hit table (three panels) as SVG.
     PlotHits { hits: PathBuf, out: PathBuf },
     /// Draw mean matches per hit (or, in the default mode, the match rate in %) from summary.json as an SVG heatmap.
@@ -59,6 +60,12 @@ struct RunArgs {
     extend_to_side: Option<i64>,
     #[arg(long)]
     good_min: Option<usize>,
+    /// Random sequence model for E-values.
+    #[arg(long, conflicts_with = "compat")]
+    background: Option<Background>,
+    /// Skip k-mers that occur more often than this in the target, counting both strands.
+    #[arg(long, conflicts_with = "compat")]
+    max_occurrences: Option<usize>,
     /// Input is FASTQ rather than FASTA.
     #[arg(long)]
     fastq: bool,
@@ -81,7 +88,7 @@ struct RunArgs {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::Run(args) => run(args),
+        Command::Run(args) => run(*args),
         Command::PlotHits { hits, out } => {
             report::read_hits_tsv(&hits).and_then(|rows| plot::hits(&rows, &out))
         }
@@ -120,6 +127,8 @@ fn run(args: RunArgs) -> Result<()> {
     p.boundary = args.boundary.unwrap_or(p.boundary);
     p.extend_to_side = args.extend_to_side.unwrap_or(p.extend_to_side);
     p.good_min = args.good_min.unwrap_or(p.good_min);
+    p.background = args.background.unwrap_or(p.background);
+    p.max_occurrences = args.max_occurrences.or(p.max_occurrences);
     if args.fastq {
         p.format = Format::Fastq;
     }
@@ -164,12 +173,7 @@ fn run(args: RunArgs) -> Result<()> {
     let comparisons = performance.time("matching", || {
         pool.install(|| {
             pipeline::compare(&genomes, args.reference.as_deref(), params, |c| {
-                let table = if args.compat {
-                    report::hits_tsv_compat(c.storms, c.hits)
-                } else {
-                    report::hits_tsv(c.reference, c.target, c.storms, c.hits)
-                };
-                report::write(&table_path(&c.summary, "tsv"), &table)
+                report::write(&table_path(&c.summary, "tsv"), &c.hits_tsv())
             })
         })
     })?;

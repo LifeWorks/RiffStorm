@@ -60,12 +60,7 @@ fn compare_with(
         if c.target.name != genomes[1].name {
             return Ok(());
         }
-        let table = if compat {
-            report::hits_tsv_compat(c.storms, c.hits)
-        } else {
-            report::hits_tsv(c.reference, c.target, c.storms, c.hits)
-        };
-        *out.lock().unwrap() = Some((c.summary.clone(), table));
+        *out.lock().unwrap() = Some((c.summary.clone(), c.hits_tsv()));
         Ok(())
     })?;
     let result = out.lock().unwrap().take();
@@ -475,4 +470,62 @@ fn results_do_not_depend_on_threads() {
         assert_eq!(outputs[0].len(), 74);
         assert!(outputs[0] == outputs[1] && outputs[0] == outputs[2]);
     }
+}
+
+/// Reversed without complementing, a genome keeps its composition but has no homology.
+#[test]
+fn evalues_tell_homology_from_chance() {
+    let dir = tempfile::tempdir().unwrap();
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("references/109PromarinusGenomes18Nov2023");
+    let a = root.join("GCA_027359595.1/GCA_027359595.1_ASM2735959v1_genomic.fna");
+    let b = root.join("GCA_000012465.1/GCA_000012465.1_ASM1246v1_genomic.fna");
+    let reversed: String = sequence(&b).chars().rev().collect();
+    let decoy = write(dir.path(), "decoy.fna", &format!(">d\n{reversed}\n"));
+    let evalues = |target: PathBuf| -> Vec<f64> {
+        let (_, table) = compare_with(&[a.clone(), target], &Params::default(), false).unwrap();
+        let last = |line: &str| line.rsplit('\t').next().unwrap().parse().unwrap();
+        table.lines().skip(1).map(last).collect()
+    };
+    let significant = |e: Vec<f64>| e.iter().filter(|&&e| e < 0.01).count();
+    assert!(significant(evalues(b)) > 1000);
+    assert_eq!(significant(evalues(decoy)), 0);
+}
+
+#[test]
+fn frequent_kmers_can_be_skipped() {
+    let paths = inputs("mutated");
+    let base = Params {
+        k: 6,
+        boundary: 600,
+        ..Default::default()
+    };
+    let all = compare_with(&paths, &base, false).unwrap();
+    let limit = |n| Params {
+        max_occurrences: Some(n),
+        ..base.clone()
+    };
+    // Nothing is this frequent.
+    assert_eq!(compare_with(&paths, &limit(100_000), false).unwrap(), all);
+    let (summary, table) = compare_with(&paths, &limit(8), false).unwrap();
+    let stats = summary.cloud_stats.unwrap();
+    assert!(stats.masked_clouds > 0);
+    assert!(rows(&table).iter().all(|r| r.5 <= r.6 && r.6 < 100));
+    assert!(compare_with(&paths, &limit(8), true).is_err());
+}
+
+#[test]
+fn small_k_gives_a_warning() {
+    let paths = inputs("mutated");
+    let warnings = |k| {
+        let params = Params {
+            k,
+            ..Default::default()
+        };
+        pipeline::load(&paths, &params, false).unwrap()[0]
+            .warnings
+            .join("")
+    };
+    assert!(warnings(6).contains("consider k = 9"), "{}", warnings(6));
+    assert_eq!(warnings(9), "");
 }

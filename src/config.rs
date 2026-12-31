@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{kmer::MAX_K, Error, Result};
+use crate::{kmer::MAX_K, significance::Background, Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,6 +28,11 @@ pub struct Params {
     /// Minimum number of matches in a reported hit.
     pub good_min: usize,
     pub format: Format,
+    /// Random sequence model for E-values. Not used in compat mode.
+    pub background: Background,
+    /// Skip k-mers that occur more often than this in the target, counting both strands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_occurrences: Option<usize>,
 }
 
 impl Default for Params {
@@ -39,6 +44,8 @@ impl Default for Params {
             extend_to_side: 10,
             good_min: 5,
             format: Format::Fasta,
+            background: Background::default(),
+            max_occurrences: None,
         }
     }
 }

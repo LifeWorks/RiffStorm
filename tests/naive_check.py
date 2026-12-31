@@ -101,7 +101,8 @@ def case(binary, seed):
             rows, rates, best, storms, unsearchable = expected(
                 genomes[r], genomes[t], k, size, boundary, extend, good_min)
             with open(f"{d}/{r}__{t}.hits.tsv") as f:
-                got = f.read().splitlines()[1:]
+                # The last two columns come from the statistical model; see bench/validate_statistics.py.
+                got = [line.rsplit("\t", 2)[0] for line in f.read().splitlines()[1:]]
             assert got == rows, f"seed {seed} {r} vs {t}: rows differ"
             s = c["cloud_stats"]
             assert (c["hits"], c["storms"], s["unsearchable_storms"], s["storms_hit"]) == (

@@ -10,13 +10,14 @@ use crate::config::Params;
 use crate::io::{Genome, GenomeIndex};
 use crate::kmer::decode;
 use crate::matching::Hit;
+use crate::significance::Significance;
 use crate::stats::{CloudStats, Stats};
 use crate::storm::Storm;
 use crate::{Error, Result};
 
 pub const COMPAT_HITS_HEADER: &str = "refloc\ttargetloc\tmatchcount";
 pub const HITS_HEADER: &str =
-    "ref_contig\tref_pos\ttarget_contig\ttarget_pos\tstrand\tclouds\tstorm_clouds\tmatchcount";
+    "ref_contig\tref_pos\ttarget_contig\ttarget_pos\tstrand\tclouds\tstorm_clouds\tmatchcount\texpected_clouds\tevalue";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -51,13 +52,20 @@ pub fn hits_tsv_compat(storms: &[Storm], hits: &[Hit]) -> String {
     out
 }
 
-/// One row per hit. `storm_clouds` is the number of clouds that could match.
-pub fn hits_tsv(reference: &Genome, target: &Genome, storms: &[Storm], hits: &[Hit]) -> String {
+/// One row per hit. `storm_clouds` is the number of clouds that could match, `expected_clouds` the
+/// number that would by chance.
+pub fn hits_tsv(
+    reference: &Genome,
+    target: &Genome,
+    storms: &[Storm],
+    hits: &[Hit],
+    significance: &Significance,
+) -> String {
     let mut out = format!("{HITS_HEADER}\n");
     for h in hits {
         let storm = &storms[h.storm];
         out += &format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.3e}\n",
             reference.contigs[storm.contig].name,
             storm.ref_pos,
             target.contigs[h.contig].name,
@@ -65,7 +73,9 @@ pub fn hits_tsv(reference: &Genome, target: &Genome, storms: &[Storm], hits: &[H
             h.strand,
             h.clouds,
             storm.usable_clouds(),
-            h.matches
+            h.matches,
+            significance.expected_clouds(storm, h),
+            significance.evalue(h)
         );
     }
     out
@@ -104,7 +114,7 @@ pub fn read_hits_tsv(path: &Path) -> Result<Vec<HitRow>> {
                 minus: false,
                 score: number(2)?,
             }),
-            (false, 8) => Some(HitRow {
+            (false, 10) => Some(HitRow {
                 ref_contig: f[0].into(),
                 ref_pos: number(1)?,
                 target_contig: f[2].into(),

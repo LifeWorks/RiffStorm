@@ -12,9 +12,10 @@ fixes them.
 | [#1](https://github.com/LifeWorks/RiffStorm/issues/1) | A hit can be anchored to a repeat copy of the seed k-mer and lose matches | Original | Open; planned with chaining (stage 4) |
 | [#2](https://github.com/LifeWorks/RiffStorm/issues/2) | Matching time grows with the number of contigs | Original | Fixed: one index per genome; see [PERFORMANCE.md](PERFORMANCE.md) |
 | [#3](https://github.com/LifeWorks/RiffStorm/issues/3) | A match can count in several overlapping hits | Original | Open; planned with chaining (stage 4) |
-| [#4](https://github.com/LifeWorks/RiffStorm/issues/4) | Kappa is biased by the hit threshold and by missing regions | Original | Open; to be measured and corrected (stage 4) |
+| [#4](https://github.com/LifeWorks/RiffStorm/issues/4) | Kappa is biased by the hit threshold and by missing regions | Original | Corrected by `corrected` in `summary.json`; remaining errors are in [VALIDATION.md](VALIDATION.md) |
 | [#5](https://github.com/LifeWorks/RiffStorm/issues/5) | `target_pos` is not aligned with `ref_pos` | Original | Open; planned with chaining (stage 4) |
-| [#6](https://github.com/LifeWorks/RiffStorm/issues/6) | Matching time grows faster than genome length for a fixed k | Original | Open; measured in [PERFORMANCE.md](PERFORMANCE.md#genome-length) |
+| [#6](https://github.com/LifeWorks/RiffStorm/issues/6) | Matching time grows faster than genome length for a fixed k | Original | Open; measured in [PERFORMANCE.md](PERFORMANCE.md#genome-length). A warning and `--max-occurrences` help |
+| [#7](https://github.com/LifeWorks/RiffStorm/issues/7) | A single match counts for every cloud with the same k-mer | Original | Open; E-values allow for it, chaining (stage 4) will resolve it |
 
 ## Bugs of the original fixed before issues were used
 

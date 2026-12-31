@@ -1,7 +1,8 @@
 //! Building storms from a reference genome.
 
 use crate::config::Params;
-use crate::io::Genome;
+use crate::io::{Genome, GenomeIndex};
+use crate::kmer::reverse_complement;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Storm {
@@ -21,12 +22,17 @@ impl Storm {
         self.clouds.iter().flatten().count()
     }
 
-    /// Whether the storm could have a hit, given a perfect copy of itself.
-    fn searchable(&self, params: &Params) -> bool {
-        let starts = |(i, cloud): (usize, &Option<u64>)| {
+    /// Number of usable clouds that can start a hit.
+    pub fn starting_clouds(&self, params: &Params) -> usize {
+        let starts = |(i, cloud): &(usize, &Option<u64>)| {
             cloud.is_some() && i.abs_diff(self.seed_cloud) as i64 <= params.extend_to_side
         };
-        self.usable_clouds() >= params.good_min && self.clouds.iter().enumerate().any(starts)
+        self.clouds.iter().enumerate().filter(starts).count()
+    }
+
+    /// Whether the storm could have a hit, given a perfect copy of itself.
+    fn searchable(&self, params: &Params) -> bool {
+        self.usable_clouds() >= params.good_min && self.starting_clouds(params) > 0
     }
 }
 
@@ -54,6 +60,38 @@ pub fn seed_storms(genome: &Genome, params: &Params) -> (Vec<Storm>, usize) {
         }
     }
     (storms, unsearchable)
+}
+
+/// Makes clouds unusable that occur more than `limit` times in the target, on both strands.
+///
+/// Returns the remaining storms, the number that can no longer have a hit, and the number of
+/// clouds made unusable.
+pub fn mask_frequent(
+    storms: &[Storm],
+    target: &GenomeIndex,
+    limit: usize,
+    params: &Params,
+) -> (Vec<Storm>, usize, usize) {
+    let mut masked = 0;
+    let mut out = vec![];
+    for storm in storms {
+        let mut storm = storm.clone();
+        for cloud in &mut storm.clouds {
+            let count = cloud.map_or(0, |kmer| {
+                let reverse = reverse_complement(kmer, params.k);
+                target.positions.get(kmer).len() + target.positions.get(reverse).len()
+            });
+            if count > limit {
+                *cloud = None;
+                masked += 1;
+            }
+        }
+        if storm.searchable(params) {
+            out.push(storm);
+        }
+    }
+    let lost = storms.len() - out.len();
+    (out, lost, masked)
 }
 
 /// Splits contigs like the original.

@@ -2,8 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::Params;
 use crate::divergence::Divergence;
+use crate::kappa::{correct, Corrected};
 use crate::matching::Hit;
+use crate::significance::Significance;
 use crate::storm::Storm;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,6 +52,10 @@ pub fn summarize_compat(hits: &[Hit]) -> Stats {
 pub struct CloudStats {
     /// Storms too short or ambiguous to have a hit; not included in any other number.
     pub unsearchable_storms: usize,
+    /// Clouds skipped because of `max_occurrences`.
+    pub masked_clouds: usize,
+    /// Expected number of hits between unrelated sequences.
+    pub expected_random_hits: f64,
     pub storms_hit: usize,
     /// Fraction of storms with at least one hit; absent without storms.
     pub storms_hit_fraction: Option<f64>,
@@ -63,14 +70,19 @@ pub struct CloudStats {
     /// Mean over storms of the best hit, counting 0 for storms without one; absent without
     /// storms. Regions missing from the target count as divergence.
     pub over_storms: Option<Divergence>,
+    /// Corrected for the threshold and for missing regions; absent without hits.
+    pub corrected: Option<Corrected>,
 }
 
 pub fn summarize_clouds(
     storms: &[Storm],
     unsearchable_storms: usize,
+    masked_clouds: usize,
     hits: &[Hit],
-    k: usize,
+    significance: &Significance,
+    params: &Params,
 ) -> CloudStats {
+    let k = params.k;
     let mean = |sum: f64, n: usize| (n > 0).then(|| sum / n as f64);
     let mut best = vec![0.0f64; storms.len()];
     let mut sum_rates = 0.0;
@@ -87,6 +99,8 @@ pub fn summarize_clouds(
     });
     CloudStats {
         unsearchable_storms,
+        masked_clouds,
+        expected_random_hits: significance.random_hits(),
         storms_hit,
         storms_hit_fraction: mean(storms_hit as f64, storms.len()),
         mean_clouds,
@@ -94,5 +108,6 @@ pub fn summarize_clouds(
         max_clouds: hits.iter().map(|h| h.clouds).max().unwrap_or(0),
         over_hits: mean(sum_rates, hits.len()).map(|p| Divergence::new(p, k)),
         over_storms: mean(best.iter().sum(), storms.len()).map(|p| Divergence::new(p, k)),
+        corrected: correct(storms, hits, significance, params),
     }
 }
