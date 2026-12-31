@@ -412,10 +412,75 @@ Parameters: storm 20, boundary 240, good_min 2
 
 ## Reads of a sample
 
-**Not finished.** The validation with `bench/validate_reads.py` (100 repeats per condition) is still running, and
-its results will be added here. A trial with 20 repeats suggests that the 95% intervals cover the true fraction too
-rarely (70%) for a kappa of 0.15 that varies along the genome, when half of the reads come from it.
-The method is described in [READS.md](READS.md).
+Measured on 2026-12-31 with `bench/validate_reads.py`, 100 repeats per condition. The method is described in
+[READS.md](READS.md). A sample has 100,000 fragments with reads of 150 bases and 0.5% errors. A known fraction of them
+comes from a diverged copy of a random real genome, the rest from elsewhere. If kappa varies, it does so between
+regions of 5 to 20 kb, with a coefficient of variation of 0.5.
+
+| Criterion | Result |
+|---|---|
+| Intervals cover the true fraction in 90% to 98% of the samples, for fractions of 0.1% to 50% and kappa up to 0.15 | **Partly met.** 95.6% over all 32 conditions together. Of the single conditions, 19 are within the range, 10 above it, and 3 below it, the lowest at 85% |
+| Bias at a larger kappa is reported | See the table |
+| Memory does not depend on the number of reads | Met: see [PERFORMANCE.md](PERFORMANCE.md#reads) |
+
+The tables show the median of the estimated fraction divided by the true one and, in brackets, how often the 95%
+interval covers the true fraction. With 100 repeats, a true coverage of 95% gives 91% to 99%.
+
+### Pairs, with unrelated background
+
+| Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
+|---|---|---|---|---|---|---|---|
+| 0.02 | no | 1.00 (93%) | 1.00 (96%) | 1.00 (100%) | 1.00 (100%) | 100% | 100% |
+| 0.02 | yes | 1.00 (95%) | 1.00 (95%) | 1.00 (99%) | 1.00 (100%) | 100% | 100% |
+| 0.05 | no | 1.00 (93%) | 1.00 (97%) | 1.00 (99%) | 1.00 (100%) | 100% | 100% |
+| 0.05 | yes | 1.00 (95%) | 1.00 (98%) | 1.00 (100%) | 1.00 (99%) | 99% | 100% |
+| 0.1 | no | 1.00 (93%) | 1.00 (96%) | 1.00 (99%) | 1.00 (100%) | 95% | 100% |
+| 0.1 | yes | 0.99 (97%) | 0.99 (96%) | 0.99 (93%) | 0.98 (89%) | 85% | 80% |
+| 0.15 | no | 1.15 (94%) | 1.04 (93%) | 1.02 (96%) | 1.02 (85%) | 53% | 0% |
+| 0.15 | yes | 0.98 (92%) | 0.93 (96%) | 0.95 (89%) | 0.97 (92%) | 61% | 6% |
+| 0.2 | no | 1.80 (79%) | 1.10 (85%) | 1.13 (83%) | 1.09 (87%) | 13% | 0% |
+| 0.2 | yes | 0.92 (78%) | 0.96 (87%) | 1.01 (91%) | 0.98 (90%) | 40% | 1% |
+| 0.3 | no | 884 (27%) | 94 (71%) | 4.48 (52%) | 1.99 (37%) | 0% | 0% |
+| 0.3 | yes | 0.49 (68%) | 0.91 (71%) | 0.94 (75%) | 0.82 (68%) | 22% | 0% |
+
+### Single reads, with unrelated background
+
+| Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
+|---|---|---|---|---|---|---|---|
+| 0.05 | yes | 1.00 (96%) | 1.00 (95%) | 1.00 (98%) | 1.00 (97%) | 97% | 88% |
+| 0.15 | yes | 0.92 (81%) | 0.95 (89%) | 0.96 (93%) | 0.96 (85%) | 54% | 2% |
+
+### Pairs, with background from related genomes that are also references
+
+The background comes from up to five other real genomes, given as references too.
+
+| Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
+|---|---|---|---|---|---|---|---|
+| 0.05 | yes | 1.03 (79%) | 1.01 (87%) | 1.00 (97%) | 1.00 (92%) | 99% | 100% |
+| 0.15 | yes | 0.88 (74%) | 0.95 (88%) | 0.97 (88%) | 0.97 (80%) | 65% | 16% |
+
+### Pairs, with background from related genomes that are not references
+
+The same background, but only one reference.
+
+| Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
+|---|---|---|---|---|---|---|---|
+| 0.05 | yes | 568 (0%) | 56 (0%) | 5.07 (4%) | 1.49 (14%) | 92% | 83% |
+| 0.15 | yes | 601 (0%) | 55 (0%) | 5.99 (4%) | 1.47 (24%) | 78% | 61% |
+
+### What the results show
+
+- Up to a kappa of 0.1, the median estimate is within 2% of the truth with unrelated background.
+- At 0.15, 40% to 50% of the reads have no hit. Estimates are 7% too low to 15% too high, and some intervals are too
+  narrow ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
+- At 0.2 and above, fractions cannot be used. Small ones can be wrong by orders of magnitude, and
+  `reliable` is almost always false.
+- `reliable` is not a guarantee. With unrelated background and a kappa up to 0.1 it is right in 97% of the samples. At
+  0.15 it is rarely true (23 of 800 samples), and then only 39% of the intervals cover the truth.
+- **If relatives of the reference are in the sample but not among the references, their reads are counted too**, and
+  the fraction can be hundreds of times that of the genome itself. `reliable` does not detect this.
+  With these relatives as references, the bias is mostly gone, but the intervals are too narrow.
+- Not tested: real metagenomes, uneven coverage of genomes, trimmed reads, and other read lengths.
 
 ## Not tested
 

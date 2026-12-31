@@ -57,6 +57,8 @@ of the fraction at most twice the lower, and an interval of kappa no wider than 
   a genome cannot be told apart.
 - Reads that are too diverged to be found leave no trace, so the fraction is that within reach. For pairs of 150
   bases, that is a kappa of about 0.15.
+- Near that limit, and with several related references, the intervals are too narrow
+  ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
 - Fractions are of reads, not of cells: larger genomes give more reads.
 - Parts of the genome that the reference lacks are not counted.
 - Reads are not trimmed or filtered, and duplicates are counted.
