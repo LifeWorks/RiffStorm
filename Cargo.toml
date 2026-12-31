@@ -1,0 +1,23 @@
+[package]
+name = "riffstorm"
+version = "0.1.0"
+edition = "2021"
+description = "Alignment-free homology detection with k-mer storms; a Rust rewrite of Hydroplane"
+license = "BSD-2-Clause"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+plotters = { version = "0.3", default-features = false, features = ["svg_backend", "point_series"] }
+serde = { version = "1", features = ["derive"] }
+# Without float_roundtrip, parsing can be off in the last digit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+toml = "0.8"
+
+[dev-dependencies]
+tempfile = "3"
+
+# The golden tests index whole genomes.
+[profile.dev]
+opt-level = 2
