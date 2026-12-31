@@ -96,6 +96,14 @@ impl<'a> Target<'a> {
         }
     }
 
+    /// Chance that a k-mer of a cloud occurs at one position. All are different.
+    fn cloud(&self, storm: &Storm, cloud: usize, strand: Strand, k: usize) -> f64 {
+        storm
+            .kmers(cloud)
+            .map(|kmer| self.chance(oriented(kmer, strand, k), k))
+            .sum()
+    }
+
     fn modelled(&self, kmer: u64, k: usize) -> f64 {
         let base = |i: usize| (kmer >> (2 * (k - 1 - i)) & 3) as usize;
         (1..k).fold(self.first[base(0)], |p, i| {
@@ -193,9 +201,9 @@ impl<'a> Significance<'a> {
         end.checked_sub(1).map_or(0.0, |i| self.totals[i].1)
     }
 
-    /// Chance that a k-mer occurs at a given position of the target's plus strand.
-    pub fn chance(&self, kmer: u64) -> f64 {
-        self.target.chance(kmer, self.k)
+    /// Chance that a k-mer of a cloud occurs at a given position of the target.
+    pub fn cloud_chance(&self, storm: &Storm, cloud: usize, strand: Strand) -> f64 {
+        self.target.cloud(storm, cloud, strand, self.k)
     }
 
     /// The same for words of any length, from the background model alone.
@@ -206,13 +214,9 @@ impl<'a> Significance<'a> {
     /// Expected number of clouds that occur by chance within the boundary of a hit.
     pub fn expected_clouds(&self, storm: &Storm, hit: &Hit) -> f64 {
         let window = self.target.classes[self.target.class_of[hit.contig]].window;
-        let chance = |&kmer: &u64| {
-            let p = self
-                .target
-                .chance(oriented(kmer, hit.strand, self.k), self.k);
-            occurs(p, window)
-        };
-        storm.clouds.iter().flatten().map(chance).sum()
+        (0..storm.clouds.len())
+            .map(|c| occurs(self.target.cloud(storm, c, hit.strand, self.k), window))
+            .sum()
     }
 
     /// Mean over storms of the expected number of random hits with exactly `m` clouds, for every
@@ -253,7 +257,7 @@ fn tail(storm: &Storm, target: &Target, strand: Strand, params: &Params) -> Vec<
         } else {
             clouds.push(Cloud {
                 kmer,
-                chance: target.chance(oriented(kmer, strand, params.k), params.k),
+                chance: target.cloud(storm, cloud, strand, params.k),
                 may_start: distance <= params.extend_to_side,
                 copies: 1,
             });
@@ -335,6 +339,7 @@ mod tests {
         let storm = Storm {
             contig: 0,
             clouds,
+            variants: vec![],
             seed_cloud: 3,
             ref_pos: 0,
         };

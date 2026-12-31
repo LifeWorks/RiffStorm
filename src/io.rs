@@ -101,6 +101,22 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
     if records.is_empty() {
         return Err(Error::parse(path, "no sequences"));
     }
+    build(path, genome_name(path)?, records, params)
+}
+
+/// The genome with every contig reversed but not complemented: the same composition, but no homology.
+pub fn reversed(genome: &Genome, params: &Params) -> Genome {
+    let reverse = |c: &Contig| Record {
+        name: c.name.clone(),
+        seq: c.seq.iter().rev().copied().collect(),
+    };
+    let records = genome.contigs.iter().map(reverse).collect();
+    let name = format!("{} reversed", genome.name);
+    build(Path::new(&name), name.clone(), records, params)
+        .expect("the genome itself has passed all checks")
+}
+
+fn build(path: &Path, name: String, records: Vec<Record>, params: &Params) -> Result<Genome> {
     let mut warnings = vec![];
     let mut names = HashSet::new();
     let repeated = records.iter().filter(|r| !names.insert(&r.name)).count();
@@ -161,7 +177,7 @@ pub fn read(path: &Path, params: &Params) -> Result<Genome> {
         contigs.push(add_contig(record, params.k, start, &mut occurrences));
     }
     Ok(Genome {
-        name: genome_name(path)?,
+        name,
         sequence_length: length,
         contigs,
         index: Index::Default(Box::new(GenomeIndex {

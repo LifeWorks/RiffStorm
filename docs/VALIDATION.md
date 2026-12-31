@@ -325,6 +325,91 @@ block.
 The larger share in blocks is expected, as `asm20` is meant for divergence up to a few percent. Whether the
 additional regions are all homologous has not been checked independently; the decoys suggest so.
 
+## Expanded clouds
+
+Measured on 2026-12-31 with `bench/validate_clouds.py`. The method is described in [CLOUDS.md](CLOUDS.md).
+Genomes used for evaluation were never used to expand the clouds.
+
+| Criterion | Result |
+|---|---|
+| At the same rate of false hits, more sensitive than seeds on genomes not used for expansion | Met on real and simulated genomes |
+| Compared with all k-mers at one difference | More storms are hit in every test. **Less of the genome is in blocks** |
+| The order of the genomes does not matter | Met: identical files (`expanded_clouds_find_more_and_do_not_depend_on_order`) |
+
+Each table shows the fraction of storms with a hit. For each kind of clouds, the E-value threshold is the one that
+gives 0.1 hits per comparison with the reversed evaluation genomes. "In blocks" is the fraction of the
+reference in blocks with an E-value up to 0.01.
+
+### Real genomes
+
+Four random references. For each, 54 random genomes were used for expansion and 30 others for
+evaluation. Genomes are grouped by the fraction of the reference in blocks found with seeds, so the groups differ
+between the two sets of parameters. The threshold rests on 12 false hits in 120 comparisons, so it is
+uncertain.
+
+Parameters: default
+
+| Clouds | Threshold | Far (55): storms hit | Middle (6): storms hit | Near (59): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
+|---|---|---|---|---|---|---|---|
+| Seeds only | 0.066 | 1.3% | 65.9% | 86.9% | 5.7% | 69.3% | 90.0% |
+| Observed variants, 1 round | 0.0055 | 6.2% | 67.4% | 89.8% | 19.4% | 71.0% | 90.2% |
+| Observed variants, 2 rounds (default) | 0.0051 | 8.1% | 67.5% | 89.9% | 20.2% | 71.0% | 90.2% |
+| Observed variants, 4 rounds | 0.0051 | 8.3% | 67.5% | 89.9% | 20.4% | 71.0% | 90.2% |
+| All k-mers at one difference | 3.8e-07 | 0.8% | 64.5% | 86.3% | 27.1% | 73.5% | 90.5% |
+
+Parameters: storm 20, boundary 240, good_min 2
+
+| Clouds | Threshold | Far (37): storms hit | Middle (23): storms hit | Near (60): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
+|---|---|---|---|---|---|---|---|
+| Seeds only | 0.059 | 0.6% | 12.4% | 77.3% | 3.2% | 41.1% | 90.0% |
+| Observed variants, 1 round | 0.035 | 1.2% | 21.2% | 87.4% | 8.5% | 58.4% | 90.1% |
+| Observed variants, 2 rounds (default) | 0.041 | 1.7% | 23.4% | 87.4% | 9.1% | 58.5% | 90.2% |
+| Observed variants, 4 rounds | 0.041 | 1.9% | 23.5% | 87.5% | 9.2% | 58.5% | 90.2% |
+| All k-mers at one difference | 0.016 | 1.0% | 16.5% | 85.2% | 19.3% | 60.2% | 90.6% |
+
+Far, middle and near: below 30%, 30% to 80%, and above 80% of the reference in blocks of seeds. The number
+of genomes is in brackets.
+
+### Simulated genomes
+
+The first 1 Mb of a real genome with five clades at the given kappa, each with 8 genomes for expansion and 4
+for evaluation that differ from their clade by a kappa of 0.03. Rates vary along the genome and are higher at every third
+site. The evaluation genomes thus have close relatives among those used for expansion, which favours
+observed variants. Only hits at the true position count.
+
+Parameters: default
+
+| Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
+|---|---|---|---|---|---|---|---|---|---|
+| Seeds only | 0.094 | 78.1% | 60.9% | 46.5% | 35.3% | 100.0% | 98.2% | 94.1% | 81.9% |
+| Observed variants, 1 round | 0.035 | 97.9% | 89.2% | 77.8% | 65.0% | 100.0% | 98.5% | 95.3% | 85.7% |
+| Observed variants, 2 rounds (default) | 0.036 | 97.9% | 89.2% | 78.0% | 65.4% | 100.0% | 98.6% | 95.3% | 86.0% |
+| Observed variants, 4 rounds | 0.036 | 97.9% | 89.2% | 78.0% | 65.4% | 100.0% | 98.6% | 95.3% | 86.0% |
+| All k-mers at one difference | 0.011 | 91.0% | 76.1% | 61.0% | 50.9% | 100.0% | 99.7% | 98.0% | 95.5% |
+
+Parameters: storm 20, boundary 240, good_min 2
+
+| Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
+|---|---|---|---|---|---|---|---|---|---|
+| Seeds only | 0.1 | 50.6% | 36.4% | 26.7% | 18.9% | 100.0% | 98.3% | 94.7% | 85.0% |
+| Observed variants, 1 round | 0.088 | 94.8% | 83.9% | 70.8% | 58.5% | 100.0% | 98.6% | 95.4% | 86.4% |
+| Observed variants, 2 rounds (default) | 0.088 | 94.8% | 83.9% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
+| Observed variants, 4 rounds | 0.088 | 94.8% | 83.9% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
+| All k-mers at one difference | 0.058 | 80.7% | 63.5% | 49.7% | 39.0% | 100.0% | 99.7% | 98.0% | 95.4% |
+
+### What the results show
+
+- Observed variants help most where they are needed: far genomes. Near genomes change little.
+- The second round adds little and further rounds almost nothing. No round found a variant in a reversed
+  genome.
+- Trying all k-mers at one difference covers more of the genome with blocks, up to 27% against 20% for far real
+  genomes, but takes 20 to 40 times as long as observed variants. No false block appeared.
+- With real genomes and expanded clouds, E-values of hits are too small: 0.1 false hits per comparison needed
+  a threshold of 0.005 with default parameters ([issue #8](https://github.com/LifeWorks/RiffStorm/issues/8)).
+  Blocks are not affected: none of the 120 comparisons with reversed genomes had one with E <= 0.01.
+- In the simulation, 2% to 5% of the hits with default parameters are not at the true position, also with seeds
+  alone (1% to 3%). The sequence is real, so these may be repeats; this was not checked.
+
 ## Not tested
 
 Real genome pairs with a known kappa (there are none), genomes other than *Prochlorococcus* as a source of

@@ -3,7 +3,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use rayon::prelude::*;
-use riffstorm::config::{Config, Format};
+use riffstorm::config::{Config, Format, Params};
+use riffstorm::expand::{self, Clouds};
 use riffstorm::io::Index;
 use riffstorm::performance::Performance;
 use riffstorm::report::{self, Comparison, Summary};
@@ -22,10 +23,77 @@ struct Cli {
 enum Command {
     /// Compare genomes and write hit tables and a summary.
     Run(Box<RunArgs>),
+    /// Collect variants of a reference's k-mers from related genomes, for `run --clouds`.
+    Expand(ExpandArgs),
     /// Draw a hit table (three panels) as SVG.
     PlotHits { hits: PathBuf, out: PathBuf },
     /// Draw mean matches per hit (or, in the default mode, the match rate in %) from summary.json as an SVG heatmap.
     PlotHeatmap { summary: PathBuf, out: PathBuf },
+}
+
+#[derive(Args)]
+struct ParamArgs {
+    #[arg(short)]
+    k: Option<usize>,
+    #[arg(long)]
+    storm_size: Option<usize>,
+    #[arg(long)]
+    boundary: Option<i64>,
+    #[arg(long)]
+    extend_to_side: Option<i64>,
+    #[arg(long)]
+    good_min: Option<usize>,
+    /// Random sequence model for E-values.
+    #[arg(long)]
+    background: Option<Background>,
+    /// Skip k-mers that occur more often than this in the target, counting both strands.
+    #[arg(long)]
+    max_occurrences: Option<usize>,
+    /// Input is FASTQ rather than FASTA.
+    #[arg(long)]
+    fastq: bool,
+}
+
+impl ParamArgs {
+    fn apply(&self, p: &mut Params) {
+        p.k = self.k.unwrap_or(p.k);
+        p.storm_size = self.storm_size.unwrap_or(p.storm_size);
+        p.boundary = self.boundary.unwrap_or(p.boundary);
+        p.extend_to_side = self.extend_to_side.unwrap_or(p.extend_to_side);
+        p.good_min = self.good_min.unwrap_or(p.good_min);
+        p.background = self.background.unwrap_or(p.background);
+        p.max_occurrences = self.max_occurrences.or(p.max_occurrences);
+        if self.fastq {
+            p.format = Format::Fastq;
+        }
+    }
+}
+
+#[derive(Args)]
+struct ExpandArgs {
+    /// Sequence files, optionally gzipped, including the reference.
+    #[arg(required = true)]
+    genomes: Vec<PathBuf>,
+    /// The genome whose clouds are expanded (file name without extension).
+    #[arg(long = "ref", value_name = "NAME")]
+    reference: String,
+    /// Output directory.
+    #[arg(short, long)]
+    out_dir: PathBuf,
+    /// Number of rounds of searching and adding variants.
+    #[arg(long, default_value_t = 2)]
+    rounds: usize,
+    /// Most variants of one cloud.
+    #[arg(long, default_value_t = 20)]
+    max_variants: usize,
+    /// Fewest genomes in which a variant must be seen.
+    #[arg(long, default_value_t = 1)]
+    min_genomes: usize,
+    #[command(flatten)]
+    params: ParamArgs,
+    /// Number of threads; 0 uses all available cores. Results do not depend on it.
+    #[arg(short, long, default_value_t = 0)]
+    threads: usize,
 }
 
 #[derive(Args)]
@@ -50,25 +118,11 @@ struct RunArgs {
     /// Output directory.
     #[arg(short, long)]
     out_dir: Option<PathBuf>,
-    #[arg(short)]
-    k: Option<usize>,
-    #[arg(long)]
-    storm_size: Option<usize>,
-    #[arg(long)]
-    boundary: Option<i64>,
-    #[arg(long)]
-    extend_to_side: Option<i64>,
-    #[arg(long)]
-    good_min: Option<usize>,
-    /// Random sequence model for E-values.
-    #[arg(long, conflicts_with = "compat")]
-    background: Option<Background>,
-    /// Skip k-mers that occur more often than this in the target, counting both strands.
-    #[arg(long, conflicts_with = "compat")]
-    max_occurrences: Option<usize>,
-    /// Input is FASTQ rather than FASTA.
-    #[arg(long)]
-    fastq: bool,
+    #[command(flatten)]
+    params: ParamArgs,
+    /// Clouds with variants, made by `expand` for the reference.
+    #[arg(long, requires = "reference", conflicts_with = "compat")]
+    clouds: Option<PathBuf>,
     /// Number of threads; 0 uses all available cores. Results do not depend on it.
     #[arg(short, long, default_value_t = 0)]
     threads: usize,
@@ -89,6 +143,7 @@ struct RunArgs {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run(*args),
+        Command::Expand(args) => expand(&args),
         Command::PlotHits { hits, out } => {
             report::read_hits_tsv(&hits).and_then(|rows| plot::hits(&rows, &out))
         }
@@ -121,27 +176,19 @@ fn run(args: RunArgs) -> Result<()> {
     if !args.genomes.is_empty() {
         config.genomes = args.genomes;
     }
-    let p = &mut config.params;
-    p.k = args.k.unwrap_or(p.k);
-    p.storm_size = args.storm_size.unwrap_or(p.storm_size);
-    p.boundary = args.boundary.unwrap_or(p.boundary);
-    p.extend_to_side = args.extend_to_side.unwrap_or(p.extend_to_side);
-    p.good_min = args.good_min.unwrap_or(p.good_min);
-    p.background = args.background.unwrap_or(p.background);
-    p.max_occurrences = args.max_occurrences.or(p.max_occurrences);
-    if args.fastq {
-        p.format = Format::Fastq;
+    if args.compat && (args.params.background.is_some() || args.params.max_occurrences.is_some()) {
+        return Err(Error::Invalid(
+            "--background and --max-occurrences are not available with --compat".into(),
+        ));
     }
+    args.params.apply(&mut config.params);
     let out = args
         .out_dir
         .or(config.out_dir)
         .ok_or_else(|| Error::Invalid("no output directory; use --out-dir".into()))?;
     std::fs::create_dir_all(&out).map_err(Error::io(&out))?;
 
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(args.threads)
-        .build()
-        .map_err(|e| Error::Invalid(format!("cannot start threads: {e}")))?;
+    let pool = threads(args.threads)?;
     let mut performance = Performance {
         threads: pool.current_num_threads(),
         comparisons: 0,
@@ -167,18 +214,33 @@ fn run(args: RunArgs) -> Result<()> {
         }
     }
 
+    let clouds = match (&args.clouds, &args.reference) {
+        (Some(path), Some(name)) => {
+            let reference = pipeline::find(&genomes, name)?;
+            Some(Clouds::read(path, reference, params.k)?)
+        }
+        _ => None,
+    };
     let table_path = |c: &Comparison, extension: &str| {
         out.join(format!("{}__{}.{extension}", c.reference, c.target))
     };
     let comparisons = performance.time("matching", || {
         pool.install(|| {
-            pipeline::compare(&genomes, args.reference.as_deref(), params, |c| {
-                report::write(&table_path(&c.summary, "hits.tsv"), &c.hits_tsv())?;
-                match c.blocks_tsv() {
-                    Some(blocks) => report::write(&table_path(&c.summary, "blocks.tsv"), &blocks),
-                    None => Ok(()),
-                }
-            })
+            pipeline::compare(
+                &genomes,
+                args.reference.as_deref(),
+                clouds.as_ref(),
+                params,
+                |c| {
+                    report::write(&table_path(&c.summary, "hits.tsv"), &c.hits_tsv())?;
+                    match c.blocks_tsv() {
+                        Some(blocks) => {
+                            report::write(&table_path(&c.summary, "blocks.tsv"), &blocks)
+                        }
+                        None => Ok(()),
+                    }
+                },
+            )
         })
     })?;
     drop(genomes);
@@ -205,4 +267,45 @@ fn run(args: RunArgs) -> Result<()> {
     report::write_json(&out.join("performance.json"), &performance)?;
     eprintln!("{performance}; results in {}", out.display());
     Ok(())
+}
+
+fn threads(n: usize) -> Result<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(n)
+        .build()
+        .map_err(|e| Error::Invalid(format!("cannot start threads: {e}")))
+}
+
+fn expand(args: &ExpandArgs) -> Result<()> {
+    let mut params = Params::default();
+    args.params.apply(&mut params);
+    let limits = expand::Limits {
+        rounds: args.rounds,
+        variants: args.max_variants,
+        genomes: args.min_genomes,
+    };
+    let out = &args.out_dir;
+    std::fs::create_dir_all(out).map_err(Error::io(out))?;
+    threads(args.threads)?.install(|| {
+        let genomes = pipeline::load(&args.genomes, &params, false)?;
+        for g in &genomes {
+            for w in &g.warnings {
+                eprintln!("warning: {}: {w}", g.name);
+            }
+        }
+        let reference = pipeline::find(&genomes, &args.reference)?;
+        let (clouds, rounds) = expand::expand(&genomes, reference, &limits, &params)?;
+        for r in &rounds {
+            eprintln!(
+                "round {}: {} new variants in genomes, {} in reversed genomes; {} added",
+                r.round, r.seen, r.seen_reversed, r.added
+            );
+        }
+        let path = out.join(format!("{}.clouds.tsv", reference.name));
+        report::write(&path, &clouds.to_tsv(reference, params.k))?;
+        report::write_json(
+            &out.join(format!("{}.expand.json", reference.name)),
+            &rounds,
+        )
+    })
 }

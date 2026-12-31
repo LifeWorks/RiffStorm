@@ -8,12 +8,13 @@ use rayon::prelude::*;
 
 use crate::chain::{find_blocks, Blocks};
 use crate::config::Params;
+use crate::expand::Clouds;
 use crate::io::{genome_name, read, read_compat, Genome, Index};
 use crate::kmer::Interner;
 use crate::matching::{find_hits, find_hits_compat, Hit};
 use crate::report::{blocks_tsv, hits_tsv, hits_tsv_compat, Comparison};
 use crate::significance::Significance;
-use crate::stats::{summarize_clouds, summarize_compat};
+use crate::stats::{summarize_clouds, summarize_compat, Expanded};
 use crate::storm::{mask_frequent, seed_storms, seed_storms_compat, Storm};
 use crate::{Error, Result};
 
@@ -76,6 +77,17 @@ pub fn load(paths: &[PathBuf], params: &Params, compat: bool) -> Result<Vec<Geno
     Ok(genomes)
 }
 
+/// The genome with a name.
+pub fn find<'a>(genomes: &'a [Genome], name: &str) -> Result<&'a Genome> {
+    genomes.iter().find(|g| g.name == name).ok_or_else(|| {
+        let names: Vec<&str> = genomes.iter().map(|g| g.name.as_str()).collect();
+        Error::Invalid(format!(
+            "reference {name} is not among the genomes: {}",
+            names.join(", ")
+        ))
+    })
+}
+
 /// The result of comparing two genomes.
 pub struct Compared<'a> {
     pub summary: Comparison,
@@ -108,20 +120,20 @@ impl Compared<'_> {
 
 /// Compares every genome, or only `reference`, with all genomes including itself.
 ///
+/// With `clouds`, which belong to `reference`, hits and blocks are found with their variants too.
+/// Divergence is still computed from seeds, as its formulas do not hold for variants.
+///
 /// Runs in the current rayon thread pool. `emit` receives every comparison as it finishes, in
 /// no particular order; the summaries are returned in the order of the genomes.
 pub fn compare(
     genomes: &[Genome],
     reference: Option<&str>,
+    clouds: Option<&Clouds>,
     params: &Params,
     emit: impl Fn(&Compared) -> Result<()> + Sync,
 ) -> Result<Vec<Comparison>> {
-    if let Some(r) = reference.filter(|r| !genomes.iter().any(|g| g.name == *r)) {
-        let names: Vec<&str> = genomes.iter().map(|g| g.name.as_str()).collect();
-        return Err(Error::Invalid(format!(
-            "reference {r} is not among the genomes: {}",
-            names.join(", ")
-        )));
+    if let Some(name) = reference {
+        find(genomes, name)?;
     }
     let rows: Vec<Vec<Comparison>> = genomes
         .par_iter()
@@ -131,6 +143,11 @@ pub fn compare(
                 Index::Compat(_) => (seed_storms_compat(r, params), 0),
                 Index::Default(_) => seed_storms(r, params),
             };
+            let expanded = clouds.map(|clouds| {
+                let mut expanded = storms.clone();
+                clouds.apply(&mut expanded, params.k);
+                expanded
+            });
             genomes
                 .par_iter()
                 .map(|target| {
@@ -148,8 +165,24 @@ pub fn compare(
                                 unsearchable += lost;
                                 masked = clouds;
                             }
-                            let hits = find_hits(&storms, index, params);
-                            let significance = Significance::new(&storms, index, params);
+                            let mut hits = find_hits(&storms, index, params);
+                            let mut significance = Significance::new(&storms, index, params);
+                            let seeds = expanded.as_ref().map(|expanded| {
+                                let full = match params.max_occurrences {
+                                    Some(limit) => {
+                                        mask_frequent(expanded, index, limit, params).0.into()
+                                    }
+                                    None => Cow::from(expanded),
+                                };
+                                let seed_storms = std::mem::replace(&mut storms, full);
+                                let seed_hits =
+                                    std::mem::replace(&mut hits, find_hits(&storms, index, params));
+                                let seed_significance = std::mem::replace(
+                                    &mut significance,
+                                    Significance::new(&storms, index, params),
+                                );
+                                (seed_storms, seed_hits, seed_significance)
+                            });
                             let blocks = find_blocks(
                                 [r, target],
                                 &storms,
@@ -158,15 +191,20 @@ pub fn compare(
                                 &significance,
                                 params,
                             );
-                            let stats = summarize_clouds(
-                                &storms,
+                            let (seed_storms, seed_hits, seed_significance) = seeds
+                                .as_ref()
+                                .map_or((&storms, &hits, &significance), |(t, h, s)| (t, h, s));
+                            let mut stats = summarize_clouds(
+                                seed_storms,
                                 unsearchable,
                                 masked,
-                                &hits,
+                                seed_hits,
                                 &blocks,
-                                &significance,
+                                seed_significance,
                                 params,
                             );
+                            stats.expanded =
+                                clouds.map(|_| Expanded::new(&storms, &hits, &significance));
                             (hits, Some(significance), Some(blocks), Some(stats))
                         }
                     };

@@ -9,7 +9,9 @@ blocks that are not next to each other. Checks are in [VALIDATION.md](VALIDATION
 | `ref_contig`, `ref_start`, `ref_end` | Region of the reference; counts from 0, end not included |
 | `target_contig`, `target_start`, `target_end` | Region of the target, always with the lower position first |
 | `strand` | `-` if the target is reverse-complemented |
-| `matches`, `clouds` | Clouds (k-mers of the reference) in the block that match, and that could match |
+| `matches` | Clouds (k-mers of the reference) in the block that match |
+| `variants` | Clouds that match only with a variant; 0 unless [clouds are expanded](CLOUDS.md) |
+| `clouds` | Clouds in the block that could match |
 | `match_rate`, `kappa_ud`, `kappa_cud` | `matches / clouds` and the divergence it implies |
 | `evalue` | At most this many blocks at least as good are expected by chance; 0 below about 1e-300 |
 

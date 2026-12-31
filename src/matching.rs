@@ -194,17 +194,18 @@ fn search_genome(
     };
     for (cloud, distance) in visits(storm) {
         let may_start = distance <= params.extend_to_side;
-        match (storm.clouds[cloud], strand) {
-            (None, _) => {}
-            (Some(kmer), Strand::Plus) => {
-                for &pos in target.positions.get(kmer) {
-                    visit(cloud, pos, may_start);
+        for kmer in storm.kmers(cloud) {
+            match strand {
+                Strand::Plus => {
+                    for &pos in target.positions.get(kmer) {
+                        visit(cloud, pos, may_start);
+                    }
                 }
-            }
-            (Some(kmer), Strand::Minus) => {
-                let kmer = reverse_complement(kmer, params.k);
-                for &pos in target.positions.get(kmer).iter().rev() {
-                    visit(cloud, pos, may_start);
+                Strand::Minus => {
+                    let kmer = reverse_complement(kmer, params.k);
+                    for &pos in target.positions.get(kmer).iter().rev() {
+                        visit(cloud, pos, may_start);
+                    }
                 }
             }
         }
@@ -247,6 +248,7 @@ mod tests {
         let storm = Storm {
             contig: 0,
             clouds: clouds.into_iter().map(Some).collect(),
+            variants: vec![],
             seed_cloud,
             ref_pos: 0,
         };

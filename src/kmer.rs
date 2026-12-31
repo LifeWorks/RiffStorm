@@ -6,6 +6,12 @@ use std::collections::HashMap;
 pub const MAX_K: usize = 31;
 const INTERNED: u64 = 1 << 63;
 
+/// The code of a k-mer, unless it has other bases than `ACGT`.
+pub fn encode_kmer(bases: &[u8]) -> Option<u64> {
+    let add = |code, &base| Some(code << 2 | encode(base)?);
+    bases.iter().try_fold(0, add)
+}
+
 fn encode(base: u8) -> Option<u64> {
     match base {
         b'A' => Some(0),

@@ -44,7 +44,7 @@ pub struct Step {
 
 impl Pair<'_> {
     /// The target base that belongs to position `y`, on the strand.
-    fn base(&self, y: i64) -> u8 {
+    pub fn base(&self, y: i64) -> u8 {
         let at = match self.strand {
             Strand::Plus => y,
             Strand::Minus => self.k as i64 - 1 - y,

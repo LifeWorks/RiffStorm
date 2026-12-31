@@ -16,6 +16,7 @@ fixes them.
 | [#5](https://github.com/LifeWorks/RiffStorm/issues/5) | `target_pos` is not aligned with `ref_pos` | Original | Fixed in `blocks.tsv`: blocks have exact positions; hits are unchanged; see [BLOCKS.md](BLOCKS.md) |
 | [#6](https://github.com/LifeWorks/RiffStorm/issues/6) | Matching time grows faster than genome length for a fixed k | Original | Open; measured in [PERFORMANCE.md](PERFORMANCE.md#genome-length). A warning and `--max-occurrences` help |
 | [#7](https://github.com/LifeWorks/RiffStorm/issues/7) | A single match counts for every cloud with the same k-mer | Original | Fixed in `blocks.tsv`: a target position counts once in a block; hits are unchanged; see [BLOCKS.md](BLOCKS.md) |
+| [#8](https://github.com/LifeWorks/RiffStorm/issues/8) | E-values of hits are too optimistic with expanded clouds | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#expanded-clouds). Blocks are not affected |
 
 ## Bugs of the original fixed before issues were used
 

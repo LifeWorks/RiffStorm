@@ -56,7 +56,7 @@ fn compare_with(
 ) -> riffstorm::Result<(Comparison, String)> {
     let genomes = pipeline::load(paths, params, compat)?;
     let out = Mutex::new(None);
-    pipeline::compare(&genomes, Some(&genomes[0].name), params, |c| {
+    pipeline::compare(&genomes, Some(&genomes[0].name), None, params, |c| {
         if c.target.name != genomes[1].name {
             return Ok(());
         }
@@ -537,7 +537,7 @@ type BlockRow = (i64, i64, String, i64, i64, char, usize, usize);
 fn blocks(paths: &[PathBuf; 2], params: &Params) -> (Comparison, Vec<BlockRow>) {
     let genomes = pipeline::load(paths, params, false).unwrap();
     let out = Mutex::new(None);
-    pipeline::compare(&genomes, Some(&genomes[0].name), params, |c| {
+    pipeline::compare(&genomes, Some(&genomes[0].name), None, params, |c| {
         if c.target.name == genomes[1].name {
             *out.lock().unwrap() = Some((c.summary.clone(), c.blocks_tsv().unwrap()));
         }
@@ -555,7 +555,7 @@ fn blocks(paths: &[PathBuf; 2], params: &Params) -> (Comparison, Vec<BlockRow>) 
             f[5].parse().unwrap(),
             f[6].parse().unwrap(),
             f[7].parse().unwrap(),
-            f[8].parse().unwrap(),
+            f[9].parse().unwrap(),
         )
     };
     let rows = table.lines().skip(1).map(row).collect();
@@ -685,4 +685,84 @@ fn repeats_do_not_duplicate_blocks() {
     let (_, found) = blocks(&paths, &Params::default());
     let bases: i64 = found.iter().map(|b| b.1 - b.0).sum();
     assert!(bases < 36_000 + 2 * 840, "{found:?}");
+}
+
+/// Changes about one base in `every`, always to the same base at the same site.
+fn mutate(s: &str, every: usize, seed: u64) -> String {
+    let choice = random(s.len() * 8, seed).into_bytes();
+    let changed = |i: usize| {
+        let digits = choice[i * 8..i * 8 + 8].iter();
+        let n = digits.fold(0, |n, &b| {
+            4 * n + b"ACGT".iter().position(|&c| c == b).unwrap()
+        });
+        n % every == 0
+    };
+    let next = |b| match b {
+        b'A' => 'G',
+        b'G' => 'A',
+        b'C' => 'T',
+        _ => 'C',
+    };
+    s.bytes()
+        .enumerate()
+        .map(|(i, b)| if changed(i) { next(b) } else { b as char })
+        .collect()
+}
+
+#[test]
+fn expanded_clouds_find_more_and_do_not_depend_on_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    // An ancestor with many changes, and its close relatives.
+    let genome = random(60_000, 21);
+    let relative = mutate(&genome, 8, 22);
+    let fasta = |name: &str, seq: &str| {
+        let path = write(dir.path(), &format!("{name}.fna"), &format!(">s\n{seq}\n"));
+        path.to_str().unwrap().to_owned()
+    };
+    let a = fasta("a", &genome);
+    let training = [
+        fasta("t1", &mutate(&relative, 40, 23)),
+        fasta("t2", &reverse_complement(&mutate(&relative, 40, 24))),
+        fasta("t3", &mutate(&genome, 30, 25)),
+    ];
+    let other = fasta("other", &mutate(&relative, 40, 26));
+    let expand = |out: &str, order: [&String; 4]| {
+        let out = format!("{root}/{out}");
+        let mut args = vec!["expand", "--ref", "a", "-o", &out];
+        args.extend(order.map(String::as_str));
+        succeeds(&args);
+        ["a.clouds.tsv", "a.expand.json"]
+            .map(|f| std::fs::read_to_string(format!("{out}/{f}")).unwrap())
+    };
+    let [t1, t2, t3] = &training;
+    let clouds = expand("x", [&a, t1, t2, t3]);
+    assert_eq!(clouds, expand("y", [t3, t2, &a, t1]));
+    assert!(clouds[0].lines().count() > 1000);
+
+    let file = format!("{root}/x/a.clouds.tsv");
+    let run = |out: &str, extra: &[&str]| {
+        let out = format!("{root}/{out}");
+        let mut args = vec!["run", "--ref", "a", "-o", &out, &a, &other];
+        args.extend(extra);
+        succeeds(&args);
+        report::read_summary(Path::new(&format!("{out}/summary.json"))).unwrap()
+    };
+    let (plain, full) = (run("p", &[]), run("f", &["--clouds", &file]));
+    assert!(full.comparisons[1].stats.mean_matches > 1.5 * plain.comparisons[1].stats.mean_matches);
+    // Divergence uses seeds only.
+    let kappa = |s: &riffstorm::report::Summary| {
+        let stats = s.comparisons[1].cloud_stats.clone().unwrap();
+        (stats.over_storms, stats.corrected)
+    };
+    assert_eq!(kappa(&plain), kappa(&full));
+
+    // Clouds of another genome are refused.
+    let wrong = ["run", "--ref", "t3", "-o", root, "--clouds", &file, t3, &a];
+    let output = Command::new(env!("CARGO_BIN_EXE_riffstorm"))
+        .args(wrong)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("another seed"));
 }

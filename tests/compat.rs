@@ -44,7 +44,7 @@ fn check(case: &str, inputs: PathBuf, params: Params) {
     let genomes = fna_files(&inputs);
     assert_eq!(genomes.len(), 2, "{case}");
     let genomes = pipeline::load(&genomes, &params, true).unwrap();
-    let compared = pipeline::compare(&genomes, None, &params, |result| {
+    let compared = pipeline::compare(&genomes, None, None, &params, |result| {
         let c = &result.summary;
         let label = format!("{case}: {} vs {}", c.reference, c.target);
         let file = golden.join(format!("{}__{}.tsv", c.reference, c.target));

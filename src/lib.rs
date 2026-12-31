@@ -1,13 +1,14 @@
 //! Alignment-free homology detection with k-mer storms.
 //!
 //! A Rust rewrite of Hydroplane (Johnson & Pollock, doi:10.1101/2025.10.14.682387).
-//! A *cloud* is a set of k-mers (here only its seed), a *storm* is a run of adjacent
+//! A *cloud* is a set of k-mers (its seed, and variants if clouds are expanded), a *storm* is a run of adjacent
 //! non-overlapping clouds from a reference, and a *tempest* is all storms of a reference.
 
 pub mod chain;
 pub mod config;
 pub mod divergence;
 pub mod error;
+pub mod expand;
 pub mod extend;
 pub mod io;
 pub mod kappa;

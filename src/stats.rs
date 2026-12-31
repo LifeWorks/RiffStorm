@@ -74,6 +74,33 @@ pub struct CloudStats {
     /// Corrected for the threshold and for missing regions; absent without hits.
     pub corrected: Option<Corrected>,
     pub chained: Chained,
+    /// Only with expanded clouds. All other numbers here are from seeds alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<Expanded>,
+}
+
+/// Statistics of the hits with expanded clouds, as in the table of hits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Expanded {
+    /// Variants used, over all clouds.
+    pub variants: usize,
+    pub expected_random_hits: f64,
+    pub storms_hit: usize,
+    pub storms_hit_fraction: Option<f64>,
+}
+
+impl Expanded {
+    pub fn new(storms: &[Storm], hits: &[Hit], significance: &Significance) -> Self {
+        // Hits are in order of storm.
+        let storms_hit = hits.chunk_by(|a, b| a.storm == b.storm).count();
+        Expanded {
+            variants: storms.iter().flat_map(|s| &s.variants).map(Vec::len).sum(),
+            expected_random_hits: significance.random_hits(),
+            storms_hit,
+            storms_hit_fraction: (!storms.is_empty())
+                .then(|| storms_hit as f64 / storms.len() as f64),
+        }
+    }
 }
 
 /// Statistics of the collinear blocks. Each cloud counts once.
@@ -132,5 +159,6 @@ pub fn summarize_clouds(
             over_blocks: mean(matched, blocks.covered).map(|p| Divergence::new(p, k)),
             over_genome: mean(matched, usable).map(|p| Divergence::new(p, k)),
         },
+        expanded: None,
     }
 }

@@ -38,11 +38,15 @@ pub struct Block {
     pub start: usize,
     pub end: usize,
     pub strand: Strand,
-    /// Clouds that match. No cloud and no target position counts twice in a block.
+    /// Clouds whose seed matches. No cloud and no target position counts twice in a block.
     pub matches: usize,
+    /// Clouds of which only a variant matches.
+    pub variants: usize,
     /// Clouds of the reference in the block that could match.
     pub clouds: usize,
     pub evalue: f64,
+    /// Cloud and position of each matching seed. Positions are negative on the minus strand.
+    pub seeds: Vec<(usize, i64)>,
 }
 
 impl Block {
@@ -55,7 +59,7 @@ impl Block {
 #[derive(Debug, Default)]
 pub struct Blocks {
     pub blocks: Vec<Block>,
-    /// Clouds that match in at least one block.
+    /// Clouds whose seed matches in at least one block.
     pub matched: usize,
     /// Clouds covered by at least one block.
     pub covered: usize,
@@ -197,6 +201,7 @@ pub fn find_blocks(
     let usable: usize = storms.iter().map(Storm::usable_clouds).sum();
     let positions: u64 = index.bases.iter().sum();
     let starts = 2.0 * usable as f64 * positions as f64;
+    let expanded = storms.iter().any(|s| !s.variants.is_empty());
     let mut matched = clouds.marks();
     let mut covered = clouds.marks();
     let mut blocks = vec![];
@@ -204,7 +209,21 @@ pub fn find_blocks(
         let (ref_contig, contig, strand) = chain.place;
         let range = chain.from.0..chain.to.0;
         covered[ref_contig][range.clone()].fill(true);
-        for m in &chain.matches {
+        let all = chain.matches.len();
+        let mut seeds = chain.matches;
+        if expanded {
+            let pair = Pair {
+                reference: &reference.contigs[ref_contig],
+                target: &target.contigs[contig],
+                strand,
+                k: params.k,
+            };
+            seeds.retain(|&(cloud, at)| {
+                let x = cloud * params.k;
+                pair.matches(x, at - x as i64)
+            });
+        }
+        for m in &seeds {
             matched[ref_contig][m.0] = true;
         }
         let (start, end) = match strand {
@@ -219,9 +238,11 @@ pub fn find_blocks(
             start: start as usize,
             end: end as usize,
             strand,
-            matches: chain.matches.len(),
+            matches: seeds.len(),
+            variants: all - seeds.len(),
             clouds: clouds.count(ref_contig, range),
             evalue: (starts.ln() - chain.score).exp(),
+            seeds,
         });
     }
     blocks.sort_by_key(|b| (b.ref_contig, b.ref_start, b.ref_end, b.contig, b.start));
@@ -411,27 +432,28 @@ fn collect(
                 joined
             });
             for (i, cloud) in storm.clouds.iter().enumerate() {
-                let Some(kmer) = *cloud else { continue };
-                let kmer = match strand {
-                    Strand::Plus => kmer,
-                    Strand::Minus => reverse_complement(kmer, params.k),
-                };
-                let positions = index.positions.get(kmer);
-                if positions.is_empty() {
+                if cloud.is_none() {
                     continue;
                 }
-                let gain = -significance.chance(kmer).ln();
-                for &(contig, from, to) in &ranges {
-                    let begin = positions.partition_point(|&p| i64::from(p) < from);
-                    let near = positions[begin..].iter().map(|&p| i64::from(p));
-                    for p in near.take_while(|&p| p < to) {
-                        let at = p - i64::from(index.starts[contig]);
-                        matches.push(Match {
-                            place: (storm.contig, contig, strand),
-                            cloud: first + i,
-                            at: if strand == Strand::Plus { at } else { -at },
-                            gain,
-                        });
+                let gain = -significance.cloud_chance(storm, i, strand).ln();
+                for kmer in storm.kmers(i) {
+                    let kmer = match strand {
+                        Strand::Plus => kmer,
+                        Strand::Minus => reverse_complement(kmer, params.k),
+                    };
+                    let positions = index.positions.get(kmer);
+                    for &(contig, from, to) in &ranges {
+                        let begin = positions.partition_point(|&p| i64::from(p) < from);
+                        let near = positions[begin..].iter().map(|&p| i64::from(p));
+                        for p in near.take_while(|&p| p < to) {
+                            let at = p - i64::from(index.starts[contig]);
+                            matches.push(Match {
+                                place: (storm.contig, contig, strand),
+                                cloud: first + i,
+                                at: if strand == Strand::Plus { at } else { -at },
+                                gain,
+                            });
+                        }
                     }
                 }
             }

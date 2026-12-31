@@ -21,7 +21,7 @@ pub const HITS_HEADER: &str =
     "ref_contig\tref_pos\ttarget_contig\ttarget_pos\tstrand\tclouds\tstorm_clouds\tmatchcount\texpected_clouds\tevalue";
 
 pub const BLOCKS_HEADER: &str =
-    "ref_contig\tref_start\tref_end\ttarget_contig\ttarget_start\ttarget_end\tstrand\tmatches\tclouds\tmatch_rate\tkappa_ud\tkappa_cud\tevalue";
+    "ref_contig\tref_start\tref_end\ttarget_contig\ttarget_start\ttarget_end\tstrand\tmatches\tvariants\tclouds\tmatch_rate\tkappa_ud\tkappa_cud\tevalue";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -92,7 +92,7 @@ pub fn blocks_tsv(reference: &Genome, target: &Genome, blocks: &[Block], k: usiz
         let d = b.divergence(k);
         let kappa = |x: Option<f64>| x.map_or("NA".into(), |x| format!("{x:.4}"));
         out += &format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{}\t{}\t{:.3e}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{}\t{}\t{:.3e}\n",
             reference.contigs[b.ref_contig].name,
             b.ref_start,
             b.ref_end,
@@ -101,6 +101,7 @@ pub fn blocks_tsv(reference: &Genome, target: &Genome, blocks: &[Block], k: usiz
             b.end,
             b.strand,
             b.matches,
+            b.variants,
             b.clouds,
             d.match_rate,
             kappa(d.kappa_ud),

@@ -10,6 +10,8 @@ pub struct Storm {
     pub contig: usize,
     /// Seed k-mer of each cloud; `None` if it is not all `ACGT` and so cannot match.
     pub clouds: Vec<Option<u64>>,
+    /// Other k-mers of each cloud; empty if clouds are not expanded.
+    pub variants: Vec<Vec<u64>>,
     /// Index of the seed cloud, from which matching extends outwards.
     pub seed_cloud: usize,
     /// Reference position reported for the storm: k-mer offset within the contig.
@@ -17,6 +19,15 @@ pub struct Storm {
 }
 
 impl Storm {
+    /// The seed of a cloud and its variants.
+    pub fn kmers(&self, cloud: usize) -> impl Iterator<Item = u64> + '_ {
+        let variants = self.variants.get(cloud).map_or(&[][..], Vec::as_slice);
+        // Without a usable seed there are no variants either.
+        self.clouds[cloud]
+            .into_iter()
+            .flat_map(move |seed| std::iter::once(seed).chain(variants.iter().copied()))
+    }
+
     /// Number of clouds that can match.
     pub fn usable_clouds(&self) -> usize {
         self.clouds.iter().flatten().count()
@@ -49,6 +60,7 @@ pub fn seed_storms(genome: &Genome, params: &Params) -> (Vec<Storm>, usize) {
             let storm = Storm {
                 contig,
                 clouds: clouds.to_vec(),
+                variants: vec![],
                 seed_cloud,
                 ref_pos: (i * params.storm_size + seed_cloud) * params.k,
             };
@@ -76,12 +88,15 @@ pub fn mask_frequent(
     let mut out = vec![];
     for storm in storms {
         let mut storm = storm.clone();
+        let count = |kmer: u64| {
+            let reverse = reverse_complement(kmer, params.k);
+            target.positions.get(kmer).len() + target.positions.get(reverse).len()
+        };
+        for variants in &mut storm.variants {
+            variants.retain(|&kmer| count(kmer) <= limit);
+        }
         for cloud in &mut storm.clouds {
-            let count = cloud.map_or(0, |kmer| {
-                let reverse = reverse_complement(kmer, params.k);
-                target.positions.get(kmer).len() + target.positions.get(reverse).len()
-            });
-            if count > limit {
+            if cloud.is_some_and(|kmer| count(kmer) > limit) {
                 *cloud = None;
                 masked += 1;
             }
@@ -109,6 +124,7 @@ pub fn seed_storms_compat(genome: &Genome, params: &Params) -> Vec<Storm> {
             storms.push(Storm {
                 contig,
                 clouds: clouds.to_vec(),
+                variants: vec![],
                 seed_cloud,
                 ref_pos: (first + ref_cloud) * k,
             });
