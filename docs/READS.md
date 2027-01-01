@@ -7,7 +7,8 @@
 Reads may be FASTA or FASTQ, gzipped or not. Without `--mates`, reads are single. The original has no such
 step; the paper only announces it. How well it works is measured in
 [VALIDATION.md](VALIDATION.md#reads-of-a-sample), also with
-[a real sample](VALIDATION.md#reads-of-a-real-sample).
+[real samples](VALIDATION.md#reads-of-a-real-sample) and
+[one of known composition](VALIDATION.md#a-sample-of-known-composition).
 
 ## Hits
 
@@ -58,13 +59,19 @@ mate, counted from 0, and can be negative at the end of a contig.
 `reliable` is true with at least 50 hits more than by chance, a sensitivity of at least 0.7, an upper end
 of the fraction at most twice the lower, and an interval of kappa no wider than 0.05.
 
+`fraction`, `sensitivity` and kappa are `null` if there is less than one hit more than by chance.
+
 **If `reliable` is false, use `detected` as a lower bound and ignore `fraction`,** which can then be anything up
 to 100%.
 
 ## Limits
 
+- **With several references, a rare one can be missed although it has clear hits:** `detected` is 0 and `fraction` is `null`, because chance hits of reads
+  from the others are subtracted ([issue #15](https://github.com/LifeWorks/RiffStorm/issues/15)). Compare `by_matches` with
+  `by_matches_reversed`: hits with many matches are not by chance.
 - **`reliable` does not mean that the reads come from the species of the reference.** Every relative within
-  reach counts. If the sample holds other known relatives, give their genomes as references too. Relatives without
+  reach counts, and abundant species also add reads from conserved genes, such as those of ribosomal RNA. In a mock community, a genome of *Salmonella* alone
+  was estimated 28% too high because of *E. coli*. Give the genomes of all known abundant members of the sample as references. Relatives without
   a genome cannot be told apart.
 - Reads that are too diverged to be found leave no trace, so the fraction is that within reach. For pairs of 150
   bases, that is a kappa of about 0.15.

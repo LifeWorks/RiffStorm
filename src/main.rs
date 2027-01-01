@@ -421,7 +421,7 @@ fn compare_reads(args: &ReadsArgs) -> Result<()> {
                 s.reference,
                 100.0 * s.detected
             ),
-            _ => eprintln!("{}: no hits", s.reference),
+            _ => eprintln!("{}: no hits beyond those expected by chance", s.reference),
         }
     }
     Ok(())

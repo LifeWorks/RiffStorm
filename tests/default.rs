@@ -1011,6 +1011,23 @@ mod reads {
     }
 
     #[test]
+    fn references_without_hits_of_their_own_have_no_fraction() {
+        // The second reference has a piece in common with the first, whose reads fit the first better.
+        let genome = random(200_000, 33);
+        let piece = diverge(&genome[50_000..60_000], 34, 0.05);
+        let absent = random(190_000, 36) + &piece;
+        let [a, b] = pairs(&genome, 20, "r");
+        let references = [reference("here", &genome), reference("absent", &absent)];
+        let (sample, _) = run(&references, &[&a, &b], &OPTIONS).unwrap();
+        assert!(sample.sources[0].fraction.unwrap().value > 0.99);
+        let source = &sample.sources[1];
+        assert!(source.hits > 0.0 && source.hits < 1.0, "{source:?}");
+        assert!(source.fraction.is_none(), "{source:?}");
+        assert!(source.kappa_ud.is_none() && source.sensitivity.is_none());
+        assert!(source.groups.is_empty() && !source.reliable);
+    }
+
+    #[test]
     fn mates_that_are_not_found_cover_as_many_clouds_as_others() {
         let genome = random(200_000, 24);
         let [a, _] = pairs(&genome, 37, "r");

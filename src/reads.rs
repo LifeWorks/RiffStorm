@@ -433,7 +433,7 @@ pub struct Source {
     /// Fraction of the fragments with a hit, less those by chance: what was found without extrapolation.
     pub detected: f64,
     /// Fraction of the fragments that come from genomes like this one, corrected for fragments
-    /// without a hit and for hits by chance. Absent without hits.
+    /// without a hit and for hits by chance. Absent with less than one hit more than by chance.
     pub fraction: Option<Estimate>,
     /// The same with only one model of how divergence varies between reads: a beta distribution of
     /// the match rate, or a gamma distribution of the substitution rate. `fraction` is that of the
@@ -1240,7 +1240,16 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
     let (beta, gamma) = rayon::join(|| outcome(Shape::Beta), || outcome(Shape::Gamma));
 
     let similar = index.similar();
+    // Conserved pieces leave a reference that is absent a tiny share of the hits of others. Less than one hit
+    // says nothing about its fraction and divergence. The same holds if there are no more than by chance.
+    let found = |o: &Outcome, r: usize| {
+        let by_chance = reversed[r].values().sum::<u64>() as f64;
+        o.split[r].values().sum::<f64>() - by_chance >= 1.0
+    };
     let upper = |r: usize| {
+        if !found(&beta, r) && !found(&gamma, r) {
+            return 0.0;
+        }
         let ends = [&beta, &gamma]
             .into_iter()
             .flat_map(|o| [&o.estimates[r], &o.wide[r]]);
@@ -1264,7 +1273,17 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 }
                 Some(out)
             };
-            let mut fraction = both(0);
+            let found = found(best, r);
+            let mut fraction = match (found, similar[r].is_empty()) {
+                (true, _) => both(0),
+                (false, true) => None,
+                // Its hits may have gone to a reference that is nearly identical.
+                (false, false) => Some(Estimate {
+                    value: 0.0,
+                    low: 0.0,
+                    high: 0.0,
+                }),
+            };
             if let (Some(f), false) = (&mut fraction, similar[r].is_empty()) {
                 f.low = 0.0;
                 f.high = (f.high + similar[r].iter().map(|&o| upper(o)).sum::<f64>()).min(1.0);
@@ -1275,7 +1294,8 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                     f.low = 0.0;
                 }
             }
-            let kappa_ud = both(1);
+            let kappa = |i: usize| both(i).filter(|_| found);
+            let kappa_ud = kappa(1);
             let hits: f64 = best.split[r].values().sum();
             let hits_reversed = reversed[r].values().sum::<u64>();
             let sensitivity = |f: Estimate| {
@@ -1296,11 +1316,15 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 detected: ((hits - hits_reversed as f64) / fragments).max(0.0),
                 sensitivity,
                 fraction,
-                fraction_beta: beta.estimates[r].map(|e| e[0]),
-                fraction_gamma: gamma.estimates[r].map(|e| e[0]),
+                fraction_beta: beta.estimates[r].map(|e| e[0]).filter(|_| found),
+                fraction_gamma: gamma.estimates[r].map(|e| e[0]).filter(|_| found),
                 kappa_ud,
-                kappa_cud: both(2),
-                groups: best.groups[r].clone(),
+                kappa_cud: kappa(2),
+                groups: if found {
+                    best.groups[r].clone()
+                } else {
+                    vec![]
+                },
                 similar: similar[r]
                     .iter()
                     .map(|&o| index.references[o].name.clone())

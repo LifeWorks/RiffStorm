@@ -22,6 +22,8 @@ fixes them.
 | [#11](https://github.com/LifeWorks/RiffStorm/issues/11) | Read fractions are wrong for a mixture of close and distant relatives | RiffStorm | Fixed with a second group of relatives; test `close_and_distant_relatives`, measured in [VALIDATION.md](VALIDATION.md#close-and-distant-relatives-together) |
 | [#12](https://github.com/LifeWorks/RiffStorm/issues/12) | Mates that are not found count as covering too many clouds | RiffStorm | Fixed; test `mates_that_are_not_found_cover_as_many_clouds_as_others` |
 | [#13](https://github.com/LifeWorks/RiffStorm/issues/13) | Reads are split arbitrarily between nearly identical references | RiffStorm | Fixed: reported in `similar`; test `nearly_identical_references_are_not_told_apart`, measured in [VALIDATION.md](VALIDATION.md#nearly-identical-references) |
+| [#14](https://github.com/LifeWorks/RiffStorm/issues/14) | References without hits of their own get a large read fraction | RiffStorm | Fixed: they have no fraction; test `references_without_hits_of_their_own_have_no_fraction`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
+| [#15](https://github.com/LifeWorks/RiffStorm/issues/15) | Chance hits of reads from other references are subtracted from rare ones | RiffStorm | Open: a rare reference with clear hits can have `detected` 0 and no fraction; measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
 
 ## Bugs of the original fixed before issues were used
 

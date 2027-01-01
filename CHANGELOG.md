@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- `reads` gives no fraction for references without hits of their own, instead of a meaningless one
+  ([#14](https://github.com/LifeWorks/RiffStorm/issues/14)).
+
 ## 0.1.0 (2027-01-01)
 
 First version: a Rust rewrite of Hydroplane.

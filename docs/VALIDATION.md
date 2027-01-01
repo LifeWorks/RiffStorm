@@ -671,7 +671,94 @@ Simulated pairs added to 20 parts of the deep sample, as [above](#known-addition
 
 The values for MED4 with 1% added compare with an expected value that is too low, as in the first sample: the 0.12% before is the fraction `detected`.
 
-Not tested: samples from other environments than the sea, and a sample of known composition.
+### A sample of known composition
+
+Measured on 2027-01-01 with `bench/check_mock_community.py` on the ZymoBIOMICS standards, which mix eight bacteria and two yeasts:
+ERR2984773 (even, pairs of 151 bases) and ERR2935805 (logarithmic, pairs of 101 bases), both from
+[Nicholls et al.](https://doi.org/10.1093/gigascience/giz043), first million pairs unless stated otherwise. The genomes of the strains are version 3 of those of the manufacturer;
+reads differ from them in at most 0.35% of the bases, so they are the right strains. None of this was used to develop the program.
+
+The DNA that was sequenced differs from the nominal composition, as extraction is not equally good for all species. The estimates are therefore
+compared with minimap2, which got all ten genomes together; pairs that fit several strains equally well are divided in proportion to the others.
+
+**The genomes of the strains as references,** together with seven genomes of relatives that are not in the sample:
+
+| Strain | Nominal, even | minimap2 | RiffStorm | Nominal, log | minimap2 | RiffStorm |
+|---|---|---|---|---|---|---|
+| *Pseudomonas aeruginosa* | 12% | 15.75% | 15.78% (15.53% to 16.03%) | 8.9% | 10.93% | 10.94% (10.67% to 11.24%) |
+| *Escherichia coli* | 12% | 12.39% | 12.42% (12.14% to 12.65%) | 0.089% | 0.0754% | 0.0748% (0.0693% to 0.0815%) |
+| *Salmonella enterica* | 12% | 12.84% | 12.86% (12.63% to 13.08%) | 0.089% | 0.0795% | 0.0788% (0.0732% to 0.0838%) |
+| *Lactobacillus fermentum* | 12% | 10.48% | 10.50% (9.62% to 11.36%) | 0.0089% | 0.0094% | 0.0093% (0.0070% to 0.0114%) |
+| *Enterococcus faecalis* | 12% | 11.60% | 11.62% (11.20% to 11.94%) | 0.00089% | 0.0055% | 1.97% (0.0003% to 98.67%), not reliable |
+| *Staphylococcus aureus* | 12% | 9.85% | 9.86% (9.62% to 10.22%) | 0.000089% | 0.00% | none, not reliable |
+| *Listeria monocytogenes* | 12% | 11.25% | 11.26% (10.95% to 11.58%) | 89.1% | 87.13% | 87.31% (86.99% to 87.62%) |
+| *Bacillus subtilis* | 12% | 11.63% | 11.65% (11.32% to 11.99%) | 0.89% | 0.82% | 0.82% (0.79% to 0.86%) |
+| *Saccharomyces cerevisiae* | 2% | 1.57% | 1.56% (1.43% to 1.73%) | 0.89% | 0.61% | 0.60% (0.55% to 0.67%) |
+| *Cryptococcus neoformans* | 2% | 1.37% | 1.37% (1.29% to 1.47%) | 0.00089% | 0.0007% | none, not reliable |
+
+- Every reliable estimate is within 2% of that of minimap2, and its interval covers it, from 87% down to 0.009% of the pairs.
+- For *E. faecalis* in the logarithmic sample, RiffStorm finds 0.0009% (`detected`), which is the nominal value. The higher value of minimap2
+  probably comes from conserved reads of *L. monocytogenes*. With fewer than about 50 pairs, no estimate is reliable.
+- The seven relatives that are not in the sample get at most 0.0024% of the pairs, and no reliable estimate.
+
+**Relatives as references,** as if the genomes of the strains were not known: one for each species, even sample. A reference that lacks parts of the
+genome of the strain cannot account for their reads. Expected is a range: from the pairs in parts that minimap2 aligns between the two genomes, to
+all pairs of the strain.
+
+| Reference | Differences between the genomes | Expected | Estimate | Chance of a hit | Kappa | Reliable |
+|---|---|---|---|---|---|---|
+| PAO1 | 0.006 | 14.17% to 15.75% | 14.34% (14.04% to 14.60%) | 1.00 | 0.027 | yes |
+| K-12 MG1655 | 0.003 | 11.03% to 12.39% | 11.27% (10.93% to 11.57%) | 1.00 | 0.023 | yes |
+| LT2 | 0.011 | 12.10% to 12.84% | 12.38% (12.00% to 12.73%) | 1.00 | 0.030 | yes |
+| IFO 3956 | 0.006 | 9.42% to 10.48% | 10.01% (9.11% to 11.03%) | 1.00 | 0.027 | yes |
+| V583 | 0.009 | 10.41% to 11.60% | 10.66% (9.92% to 11.41%) | 1.00 | 0.029 | yes |
+| NCTC 8325 | 0.009 | 9.12% to 9.85% | 9.27% (8.84% to 9.63%) | 1.00 | 0.029 | yes |
+| EGD-e | 0.052 | 10.29% to 11.25% | 10.10% (9.76% to 10.66%) | 0.96 | 0.069 | yes |
+| 168 | 0.070 | 10.45% to 11.63% | 10.78% (10.35% to 11.18%) | 0.88 | 0.096 | yes |
+| P. paraeruginosa PA7 | 0.062 | 13.07% to 15.75% | 13.46% (13.04% to 14.54%) | 0.93 | 0.079 | yes |
+| E. fergusonii | 0.088 | 7.78% to 12.39% | 8.20% (7.36% to 9.38%) | 0.82 | 0.100 | no |
+| S. bongori | 0.099 | 9.91% to 12.84% | 10.55% (10.11% to 11.20%) | 0.74 | 0.126 | yes |
+| S. epidermidis | 0.183 | 2.68% to 9.85% | 4.42% (1.71% to 4.90%) | 0.18 | 0.426 | no |
+| L. innocua | 0.112 | 9.63% to 11.25% | 10.16% (9.25% to 23.02%) | 0.65 | 0.143 | no |
+| B. velezensis | 0.183 | 5.22% to 11.63% | 18.46% (3.71% to 100.00%) | 0.09 | 0.484 | no |
+
+- In both samples together, 17 estimates are reliable. 15 are in the expected range, the two others (EGD-e here, *E. fergusonii* in the logarithmic sample) less than 2% below it, and
+  all intervals overlap it.
+- Genomes with 10% differences or less are usually estimated well. Near 11% only some are, and with 18% there is no useful estimate.
+- This needs a reference for each species. **One reference alone** also counts reads of other species in the sample, which share conserved
+  parts: with only *S. enterica* LT2, the estimate is 16.4%, 28% more than all pairs of this strain, because of *E. coli*, and it
+  is marked `reliable`. In the logarithmic sample, *S. aureus* NCTC 8325 alone is found in 0.97% of the pairs, although the strain has almost none;
+  these are most likely reads of *L. monocytogenes* in conserved genes, and the estimate is not reliable. Together with the other references, none remain.
+
+These tests showed a defect, which is fixed: a reference without hits of its own got a fraction of up to 99.9%
+([issue #14](https://github.com/LifeWorks/RiffStorm/issues/14)). It now has none.
+
+**The whole logarithmic sample,** 47,832,553 pairs, with the genomes of the ten strains as references. 99.53% of the pairs come from them
+according to minimap2.
+
+| Strain | Nominal | minimap2 | Found (`detected`) | Estimate | Reliable |
+|---|---|---|---|---|---|
+| *Listeria monocytogenes* | 89.1% | 87.52% | 87.71% | 87.74% (87.42% to 88.01%) | yes |
+| *Pseudomonas aeruginosa* | 8.9% | 10.41% | 10.40% | 10.43% (10.19% to 10.72%) | yes |
+| *Bacillus subtilis* | 0.89% | 0.811% | 0.802% | 0.808% (0.773% to 0.834%) | yes |
+| *Saccharomyces cerevisiae* | 0.89% | 0.618% | 0.607% | 0.616% (0.568% to 0.666%) | yes |
+| *Escherichia coli* | 0.089% | 0.0739% | 0.0730% | 0.0736% (0.0710% to 0.0757%) | yes |
+| *Salmonella enterica* | 0.089% | 0.0816% | 0.0805% | 0.0810% (0.0785% to 0.0837%) | yes |
+| *Lactobacillus fermentum* | 0.0089% | 0.00752% | 0.00739% | 0.00741% (0.00663% to 0.00815%) | yes |
+| *Enterococcus faecalis* | 0.00089% | 0.00454% | 0.00085% | 0.18% (0.0007% to 0.50%) | no |
+| *Cryptococcus neoformans* | 0.00089% | 0.00040% | 0, wrong | none | no |
+| *Staphylococcus aureus* | 0.000089% | 0.00012% | 0.00008% | 0.00008% (0.00008% to 0.0021%) | no |
+
+- All seven reliable estimates are within 1.5% of minimap2, and their intervals cover it.
+- *S. aureus* is found with 42 hits, 3 of them by chance. Nominal are 43 pairs, and minimap2 has 58: one pair in a million is detected, but too few for a
+  reliable estimate.
+- *E. faecalis* again is found at its nominal value, but its estimate is 200 times as high: the beta model
+  explains the many weak hits by very distant relatives (the gamma model gives 0.0011%). It is not marked reliable.
+- ***C. neoformans* is missed, which is a defect** ([issue #15](https://github.com/LifeWorks/RiffStorm/issues/15), open). It has 196 hits, most with
+  12 to 16 matches, and 192 pairs in minimap2. They vanish because 933 chance hits are subtracted, 910 of them with only 3 matches, and most probably from reads
+  that belong to *L. monocytogenes*. Until this is fixed, compare `by_matches` with `by_matches_reversed` for rare members of a sample.
+
+Not tested: samples from soil, the gut or other complex environments, and mixtures of several strains of a species.
 
 ## Not tested
 
