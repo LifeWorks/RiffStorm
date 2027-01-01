@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Alignment-free homology detection with k-mer storms; a Rust rewrite of Hydroplane"
 license = "BSD-2-Clause"
+repository = "https://github.com/LifeWorks/RiffStorm"
 publish = false
 
 [dependencies]

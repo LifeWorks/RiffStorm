@@ -30,21 +30,36 @@ enum Command {
     /// Estimate which fraction of the reads of a sample comes from genomes like the references.
     Reads(ReadsArgs),
     /// Draw a hit table (three panels) as SVG.
-    PlotHits { hits: PathBuf, out: PathBuf },
+    PlotHits {
+        /// A table made by `run`, ending in .hits.tsv.
+        hits: PathBuf,
+        /// The SVG file to write.
+        out: PathBuf,
+    },
     /// Draw mean matches per hit (or, in the default mode, the match rate in %) from summary.json as an SVG heatmap.
-    PlotHeatmap { summary: PathBuf, out: PathBuf },
+    PlotHeatmap {
+        /// The summary.json made by `run`.
+        summary: PathBuf,
+        /// The SVG file to write.
+        out: PathBuf,
+    },
 }
 
 #[derive(Args)]
 struct ParamArgs {
+    /// Length of k-mers, at most 31 [default: 12].
     #[arg(short)]
     k: Option<usize>,
+    /// Number of adjacent k-mers (clouds) of the reference in a storm [default: 100].
     #[arg(long)]
     storm_size: Option<usize>,
+    /// A match joins a hit if it is closer than this to it, in bases [default: 6000].
     #[arg(long)]
     boundary: Option<i64>,
+    /// How many clouds to either side of the middle of a storm may start a hit [default: 10].
     #[arg(long)]
     extend_to_side: Option<i64>,
+    /// Fewest matches in a hit [default: 5].
     #[arg(long)]
     good_min: Option<usize>,
     /// Random sequence model for E-values.
@@ -114,6 +129,7 @@ struct ReadsArgs {
     /// Output directory.
     #[arg(short, long)]
     out_dir: PathBuf,
+    /// Length of k-mers, at most 31.
     #[arg(short, default_value_t = 12)]
     k: usize,
     /// Fewest matching k-mers of a hit [default: 2, or 3 for pairs].

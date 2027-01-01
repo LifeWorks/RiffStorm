@@ -1,0 +1,17 @@
+# Changes
+
+## 0.1.0 (2027-01-01)
+
+First version: a Rust rewrite of Hydroplane.
+
+- `run --compat` reproduces the hits and statistics of the original.
+- `run` corrects its known defects, searches both strands, and reports exact positions, E-values, corrected divergence and
+  collinear blocks.
+- `expand` and `run --clouds` add variants of k-mers from related genomes.
+- `reads` estimates the fraction of the reads of a sample that comes from given genomes.
+- Gzipped input, parallel runs, SVG plots, and a TOML configuration file.
+
+All differences from the original are in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
+
+Known limits: issues [#6](https://github.com/LifeWorks/RiffStorm/issues/6),
+[#8](https://github.com/LifeWorks/RiffStorm/issues/8) and [#9](https://github.com/LifeWorks/RiffStorm/issues/9).
