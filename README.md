@@ -62,7 +62,8 @@ For genomes much larger than a few million bases, use a larger k. The program wa
 
 `reads.json` has the estimated fraction of the reads for each genome, with an interval. Please note:
 
-- Use `fraction` only if `reliable` is true. Otherwise `detected` is a lower bound.
+- Use `fraction` only if `reliable` is true. Otherwise `detected` is a lower bound. If nearly all reads may be missed, there is no
+  `fraction`, only `detected` and an upper limit, `at_most`.
 - All relatives of a genome count, not only its own species. Give the genomes of known relatives as references too.
 - Give only one of several nearly identical genomes.
 

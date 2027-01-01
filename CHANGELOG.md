@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.1 (2027-01-01)
 
 - `reads` gives no fraction for references without hits of their own, instead of a meaningless one
   ([#14](https://github.com/LifeWorks/RiffStorm/issues/14)).
@@ -8,6 +8,8 @@
   ([#15](https://github.com/LifeWorks/RiffStorm/issues/15)).
 - `reads` gives only `detected` and an upper limit, `at_most`, instead of a fraction if more than nine of ten reads would be missed
   ([#16](https://github.com/LifeWorks/RiffStorm/issues/16)).
+
+Only `reads` changed. In `reads.json`, `fraction`, the kappas and `groups` can now be empty for a reference that was found.
 
 ## 0.1.0 (2027-01-01)
 
