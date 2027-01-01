@@ -20,14 +20,15 @@ step; the paper only announces it. How well it works is measured in
   (`--max-insert`).
 - A hit needs 3 matching clouds for a pair and 2 for a single read (`--min-matches`). In each reference
   only the best place counts.
-- Each read is also searched reversed, but not complemented. These hits show how many occur by chance.
+- Each read is also searched reversed, but not complemented. These hits show how many occur by chance. They do not
+  count in a reference if another one matches the read itself better, and are split between references like other hits.
 
 ## Fraction
 
 Some reads from a diverged genome have too few matches to be a hit, so counting hits gives too little. The
 number of matches of a read is modelled as a mixture:
 
-- reads from elsewhere have a hit only by chance, as often as the reversed reads;
+- reads from elsewhere have a hit only by chance, as often as the reversed reads, see above;
 - reads from a genome like the reference match each cloud with a chance that differs between reads,
   because some regions are more diverged than others.
 
@@ -50,7 +51,7 @@ fits are repeated until they are stable.
 
 ## Output
 
-`reads.json` has, for each reference in `sources`: `hits`, `hits_reversed`, `detected` (the fraction of reads
+`reads.json` has, for each reference in `sources`: `hits`, `hits_reversed` (all hits of reversed reads), `hits_by_chance` (those that count, see above), `detected` (the fraction of reads
 with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model),
 `sensitivity`, `kappa_ud`, `kappa_cud`, `groups` (fraction and `kappa_ud` of one or two groups of relatives), `reliable`, `similar` (other references that cannot be told apart from this one), and the hits by number of matches. Kappa includes
 sequencing errors. With `--hits`, `read_hits.tsv` lists every hit; `start` is that of the leftmost
@@ -66,9 +67,6 @@ to 100%.
 
 ## Limits
 
-- **With several references, a rare one can be missed although it has clear hits:** `detected` is 0 and `fraction` is `null`, because chance hits of reads
-  from the others are subtracted ([issue #15](https://github.com/LifeWorks/RiffStorm/issues/15)). Compare `by_matches` with
-  `by_matches_reversed`: hits with many matches are not by chance.
 - **`reliable` does not mean that the reads come from the species of the reference.** Every relative within
   reach counts, and abundant species also add reads from conserved genes, such as those of ribosomal RNA. In a mock community, a genome of *Salmonella* alone
   was estimated 28% too high because of *E. coli*. Give the genomes of all known abundant members of the sample as references. Relatives without

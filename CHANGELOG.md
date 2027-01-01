@@ -4,6 +4,8 @@
 
 - `reads` gives no fraction for references without hits of their own, instead of a meaningless one
   ([#14](https://github.com/LifeWorks/RiffStorm/issues/14)).
+- `reads` no longer misses rare references because of chance hits of reads from others, and reports `hits_by_chance`
+  ([#15](https://github.com/LifeWorks/RiffStorm/issues/15)).
 
 ## 0.1.0 (2027-01-01)
 

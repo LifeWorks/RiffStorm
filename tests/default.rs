@@ -1028,6 +1028,67 @@ mod reads {
     }
 
     #[test]
+    fn chance_hits_of_reads_from_other_references_do_not_hide_a_rare_one() {
+        // Single matches are common by chance, but the reads of the first reference match it much better.
+        let genome = random(200_000, 40);
+        let rare = random(100_000, 41);
+        let absent = random(100_000, 42);
+        let [a, b] = pairs(&genome, 10, "a");
+        let [c, d] = pairs(&rare, 2_500, "r");
+        let references = [
+            reference("common", &genome),
+            reference("rare", &rare),
+            reference("absent", &absent),
+        ];
+        let options = Options {
+            min_matches: Some(1),
+            ..OPTIONS
+        };
+        let files = [a + &c, b + &d];
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &options).unwrap();
+        let fragments = sample.fragments as f64;
+        let [_, rare, absent] = &sample.sources[..] else {
+            panic!()
+        };
+        assert!(rare.hits_reversed > 1000, "{rare:?}");
+        let found = rare.detected * fragments;
+        // Its own reads, reversed, have some of their hits by chance in it, which are subtracted.
+        let chance = rare.hits_reversed as f64 / fragments;
+        assert!(found > 40.0 * (1.0 - 2.0 * chance), "{rare:?}");
+        assert!(found < 41.0, "{rare:?}");
+        let fraction = rare.fraction.unwrap();
+        assert!(
+            (fraction.value * fragments - 40.0).abs() < 4.0,
+            "{fraction:?}"
+        );
+        assert!(absent.detected * fragments < 1.0, "{absent:?}");
+        assert!(absent.fraction.is_none(), "{absent:?}");
+    }
+
+    #[test]
+    fn chance_hits_of_reads_from_elsewhere_are_subtracted() {
+        // The same with reads that no reference explains.
+        let [a, b] = pairs(&random(3_000_000, 43), 300, "a");
+        let rare = random(100_000, 44);
+        let [c, d] = pairs(&rare, 250, "r");
+        let references = [
+            reference("other", &random(200_000, 45)),
+            reference("rare", &rare),
+        ];
+        let options = Options {
+            min_matches: Some(1),
+            ..OPTIONS
+        };
+        let files = [a + &c, b + &d];
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &options).unwrap();
+        let source = &sample.sources[1];
+        assert!(source.hits_reversed > 1000, "{source:?}");
+        let found = source.detected * sample.fragments as f64;
+        let deviation = (2.0 * source.hits_reversed as f64).sqrt();
+        assert!((found - 400.0).abs() < 3.0 * deviation, "{source:?}");
+    }
+
+    #[test]
     fn mates_that_are_not_found_cover_as_many_clouds_as_others() {
         let genome = random(200_000, 24);
         let [a, _] = pairs(&genome, 37, "r");

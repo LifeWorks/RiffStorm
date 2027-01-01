@@ -183,7 +183,7 @@ def report(name, s, pairs, expected, extra=""):
     k = (s["kappa_ud"] or dict(value=0))["value"]
     ratio = f"{f['value'] / expected:.3f}" if expected else "-"
     inside = f["low"] <= expected <= f["high"]
-    print(f"{name:52} | {expected:.5%} | {s['detected']:.5%} {s['hits_reversed'] / pairs:.5%} | {f['value']:.5%} "
+    print(f"{name:52} | {expected:.5%} | {s['detected']:.5%} {s['hits_by_chance'] / pairs:.5%} | {f['value']:.5%} "
           f"({f['low']:.5%} to {f['high']:.5%}) | {ratio} {inside} | {s['sensitivity'] or 0:.2f} {k:.3f} | "
           f"{s['reliable']}{extra}", flush=True)
     return dict(name=name, expected=expected, estimate=s)

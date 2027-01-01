@@ -396,6 +396,9 @@ struct Tally {
     hits: HashMap<(usize, Pattern), u64>,
     /// Hits of the reversed reads by reference and matches.
     reversed: HashMap<(usize, usize), u64>,
+    /// The same hits by fragment, without those in references for which another one matches the fragment
+    /// itself better: a hit by chance would then not count.
+    chance: HashMap<Pattern, u64>,
 }
 
 impl Tally {
@@ -412,6 +415,7 @@ impl Tally {
         add(&mut self.lengths, other.lengths);
         add(&mut self.hits, other.hits);
         add(&mut self.reversed, other.reversed);
+        add(&mut self.chance, other.chance);
         self
     }
 }
@@ -428,8 +432,11 @@ pub struct Source {
     pub reference: String,
     /// Fragments with a hit; those with hits in several references are split.
     pub hits: f64,
-    /// Fragments that have a hit if reversed: the number expected by chance.
+    /// Fragments that have a hit if reversed.
     pub hits_reversed: u64,
+    /// Number of `hits` expected by chance: the hits of reversed fragments, less those of fragments that
+    /// another reference explains better, and split between references like `hits`.
+    pub hits_by_chance: f64,
     /// Fraction of the fragments with a hit, less those by chance: what was found without extrapolation.
     pub detected: f64,
     /// Fraction of the fragments that come from genomes like this one, corrected for fragments
@@ -572,8 +579,16 @@ fn tally_chunk(
             .iter()
             .map(|r| r.iter().rev().copied().collect())
             .collect();
+        let mut chance: Pattern = vec![];
         for b in index.best(&reversed, min_matches, max_insert) {
             *tally.reversed.entry((b.reference, b.matches)).or_insert(0) += 1;
+            let better = |o: &Best| o.reference != b.reference && o.matches > b.matches;
+            if !best.iter().any(better) {
+                chance.push((b.reference, b.clouds, b.matches));
+            }
+        }
+        if !chance.is_empty() {
+            *tally.chance.entry(chance).or_insert(0) += 1;
         }
     }
     (tally, text)
@@ -663,6 +678,7 @@ struct Group {
     counts: Vec<(usize, f64)>,
 }
 
+#[derive(Clone)]
 struct Sampled<'a> {
     shape: Shape,
     binomials: &'a Binomials,
@@ -671,6 +687,8 @@ struct Sampled<'a> {
     /// Fraction of the fragments that cover each number of clouds.
     clouds: &'a BTreeMap<usize, f64>,
     min_matches: usize,
+    /// Hits by chance, before they are split between references.
+    chance: &'a [(&'a Pattern, f64)],
     /// Hits by chance per fragment, by reference and matches.
     random: Vec<Vec<f64>>,
 }
@@ -813,12 +831,15 @@ impl Sampled<'_> {
             (true, true) => 5,
             (true, false) => 100,
         };
+        let mut model = self.clone();
         for _ in 0..rounds {
-            let groups = self.split(seen, &fits);
+            let chances = model.all_chances(&fits);
+            model.random = model.by_chance(&fits, &chances);
+            let groups = model.split(seen, &fits, &chances);
             let mut change: f64 = 0.0;
             for (r, (groups, hits)) in groups.iter().enumerate() {
                 let old = fits[r].map_or(0.0, |f| f.fraction);
-                fits[r] = self.fit_one(r, groups, *hits, fits[r], rough);
+                fits[r] = model.fit_one(r, groups, *hits, fits[r], rough);
                 let new = fits[r].map_or(0.0, |f| f.fraction);
                 change = change.max((new - old).abs() / new.max(1e-9));
             }
@@ -859,11 +880,27 @@ impl Sampled<'_> {
         weights.iter().map(|w| w / sum).collect()
     }
 
-    fn split(&self, seen: &[(&Seen, f64)], fits: &[Option<Fit>]) -> Vec<(Vec<Group>, f64)> {
-        let chances = self.all_chances(fits);
-        let mut counts = vec![BTreeMap::<usize, BTreeMap<usize, f64>>::new(); self.random.len()];
+    /// Hits by chance per fragment, by reference and matches, split like other hits.
+    fn by_chance(&self, fits: &[Option<Fit>], chances: &[Vec<Vec<f64>>]) -> Vec<Vec<f64>> {
+        let mut out = vec![vec![0.0; self.binomials.0.len()]; fits.len()];
+        for (pattern, count) in self.chance {
+            let shares = self.shares(pattern, fits, chances);
+            for (&(r, _, m), share) in pattern.iter().zip(shares) {
+                out[r][m] += count * share / self.fragments;
+            }
+        }
+        out
+    }
+
+    fn split(
+        &self,
+        seen: &[(&Seen, f64)],
+        fits: &[Option<Fit>],
+        chances: &[Vec<Vec<f64>>],
+    ) -> Vec<(Vec<Group>, f64)> {
+        let mut counts = vec![BTreeMap::<usize, BTreeMap<usize, f64>>::new(); fits.len()];
         for (s, times) in seen {
-            let shares = self.shares(&s.pattern, fits, &chances);
+            let shares = self.shares(&s.pattern, fits, chances);
             for (&(r, n, m), share) in s.pattern.iter().zip(shares) {
                 *counts[r].entry(n).or_default().entry(m).or_insert(0.0) += times * s.count * share;
             }
@@ -993,8 +1030,8 @@ impl Sampled<'_> {
     /// Fits two groups of relatives to each reference for which this is better: clearly, and possibly.
     fn with_two(&self, segments: &[Vec<Seen>], fits: &[Option<Fit>]) -> [Vec<Option<Fit>>; 2] {
         let all: Vec<(&Seen, f64)> = segments.iter().flatten().map(|s| (s, 1.0)).collect();
-        let groups = self.split(&all, fits);
         let chances = self.all_chances(fits);
+        let groups = self.split(&all, fits, &chances);
         let (mut clear, mut possible) = (fits.to_vec(), fits.to_vec());
         for (r, (groups, _)) in groups.iter().enumerate() {
             let Some(one) = fits[r] else { continue };
@@ -1057,6 +1094,8 @@ type ByMatches = Vec<BTreeMap<usize, f64>>;
 struct Outcome {
     fits: Vec<Option<Fit>>,
     split: ByMatches,
+    /// Hits by chance of each reference.
+    by_chance: Vec<f64>,
     /// Fraction and the two kappas of each reference.
     estimates: Vec<Option<[Estimate; 3]>>,
     /// The same with a second group of relatives where that is possible, but not clear.
@@ -1069,7 +1108,8 @@ struct Replicate {
     /// How often each segment is used.
     times: Vec<f64>,
     fragments: f64,
-    random: Vec<Vec<f64>>,
+    /// Number of each pattern of hits by chance.
+    chance: Vec<f64>,
 }
 
 fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source> {
@@ -1111,15 +1151,16 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
     for (&(r, m), &count) in &tally.reversed {
         reversed[r].insert(m, count);
     }
-    let rates = |count: &mut dyn FnMut(u64) -> f64| -> Vec<Vec<f64>> {
-        let mut out = vec![vec![0.0; most + 1]; references];
-        for (rates, by) in out.iter_mut().zip(&reversed) {
-            for (&m, &n) in by {
-                rates[m.min(most)] += count(n) / fragments;
-            }
-        }
-        out
-    };
+    let mut chance: Vec<(&Pattern, f64)> = tally
+        .chance
+        .iter()
+        .map(|(pattern, &n)| (pattern, n as f64))
+        .collect();
+    chance.sort_by(|a, b| a.0.cmp(b.0));
+    most = chance
+        .iter()
+        .flat_map(|c| c.0)
+        .fold(most, |most, p| most.max(p.1));
 
     // Segments are resampled within each reference. Hits by chance, and fragments without a hit, vary
     // independently of them.
@@ -1147,25 +1188,26 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             Replicate {
                 times,
                 fragments: (hits + poisson(&mut rng, without)).max(1.0),
-                random: rates(&mut |n| poisson(&mut rng, n as f64)),
+                chance: chance.iter().map(|c| poisson(&mut rng, c.1)).collect(),
             }
         })
         .collect();
 
     let binomials = Binomials::new(most);
-    let random = rates(&mut |n| n as f64);
     let outcome = |shape: Shape| {
-        let sampled = Sampled {
+        let mut sampled = Sampled {
             shape,
             binomials: &binomials,
             k,
             fragments,
             clouds: &clouds,
             min_matches,
-            random: random.clone(),
+            chance: &chance,
+            random: vec![vec![0.0; most + 1]; references],
         };
         let all: Vec<(&Seen, f64)> = segments.iter().flatten().map(|s| (s, 1.0)).collect();
         let one = sampled.fit(&all, &vec![None; references], false);
+        sampled.random = sampled.by_chance(&one, &sampled.all_chances(&one));
         let [clear, possible] = sampled.with_two(&segments, &one);
         let twos = |fits: &[Option<Fit>]| fits.iter().flatten().filter(|f| f.two).count();
         let fits = match twos(&clear) {
@@ -1174,6 +1216,11 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
         };
         let wide = (twos(&possible) > twos(&clear)).then(|| sampled.fit(&all, &possible, false));
         let chances = sampled.all_chances(&fits);
+        let by_chance = sampled
+            .by_chance(&fits, &chances)
+            .iter()
+            .map(|rates| rates.iter().sum::<f64>() * fragments)
+            .collect();
         let mut split = vec![BTreeMap::new(); references];
         for (s, _) in &all {
             let shares = sampled.shares(&s.pattern, &fits, &chances);
@@ -1186,10 +1233,16 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             let values: Vec<Vec<Option<[f64; 3]>>> = replicates
                 .par_iter()
                 .map(|replicate| {
+                    let chance: Vec<_> = chance
+                        .iter()
+                        .zip(&replicate.chance)
+                        .filter(|(_, &n)| n > 0.0)
+                        .map(|(c, &n)| (c.0, n))
+                        .collect();
                     let sampled = Sampled {
-                        random: replicate.random.clone(),
+                        chance: &chance,
                         fragments: replicate.fragments,
-                        ..sampled
+                        ..sampled.clone()
                     };
                     let seen: Vec<(&Seen, f64)> = segments
                         .iter()
@@ -1234,6 +1287,7 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             wide: wide.map_or(vec![None; references], |w| resample(&w)),
             fits,
             split,
+            by_chance,
             estimates,
         }
     };
@@ -1242,10 +1296,7 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
     let similar = index.similar();
     // Conserved pieces leave a reference that is absent a tiny share of the hits of others. Less than one hit
     // says nothing about its fraction and divergence. The same holds if there are no more than by chance.
-    let found = |o: &Outcome, r: usize| {
-        let by_chance = reversed[r].values().sum::<u64>() as f64;
-        o.split[r].values().sum::<f64>() - by_chance >= 1.0
-    };
+    let found = |o: &Outcome, r: usize| o.split[r].values().sum::<f64>() - o.by_chance[r] >= 1.0;
     let upper = |r: usize| {
         if !found(&beta, r) && !found(&gamma, r) {
             return 0.0;
@@ -1297,14 +1348,14 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             let kappa = |i: usize| both(i).filter(|_| found);
             let kappa_ud = kappa(1);
             let hits: f64 = best.split[r].values().sum();
-            let hits_reversed = reversed[r].values().sum::<u64>();
+            let hits_by_chance = best.by_chance[r];
             let sensitivity = |f: Estimate| {
-                let by_chance = hits_reversed as f64 * (1.0 - f.value);
+                let by_chance = hits_by_chance * (1.0 - f.value);
                 ((hits - by_chance) / fragments / f.value).clamp(0.0, 1.0)
             };
             let sensitivity = fraction.filter(|f| f.value > 0.0).map(sensitivity);
             let reliable = fraction.zip(kappa_ud).is_some_and(|(f, kappa)| {
-                hits - hits_reversed as f64 >= 50.0
+                hits - hits_by_chance >= 50.0
                     && f.high <= 2.0 * f.low
                     && sensitivity.is_some_and(|s| s >= MIN_SENSITIVITY)
                     && kappa.high - kappa.low <= 0.05
@@ -1312,8 +1363,9 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             Source {
                 reference: index.references[r].name.clone(),
                 hits,
-                hits_reversed,
-                detected: ((hits - hits_reversed as f64) / fragments).max(0.0),
+                hits_reversed: reversed[r].values().sum(),
+                hits_by_chance,
+                detected: ((hits - hits_by_chance) / fragments).max(0.0),
                 sensitivity,
                 fraction,
                 fraction_beta: beta.estimates[r].map(|e| e[0]).filter(|_| found),
