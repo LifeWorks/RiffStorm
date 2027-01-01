@@ -112,4 +112,7 @@ node. The results are identical for every number of threads that was compared (1
 | 6 | 8 | 91 s | 415 MB |
 | 6 | 16 | 53 s | 456 MB |
 
-Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and `reads` with more than ten references.
+Time and memory grow strongly with the number of references: 109 genomes of *Prochlorococcus* and relatives with the first 200,000 pairs of this sample
+took 203 s and 5.3 GB with 48 threads.
+
+Not measured: genomes above 64 Mb, and real eukaryotic genomes with many repeats.

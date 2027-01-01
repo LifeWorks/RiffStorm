@@ -7,7 +7,8 @@ TEST is one of
             and compares the increase of the estimate with it;
   minimap2  compares hits and divergence with minimap2, pair by pair;
   parts     compares estimates of disjoint parts of the sample with their intervals;
-  panels    shows how the estimates depend on the references.
+  panels    shows how the estimates depend on the references;
+  ecotypes  compares how many pairs go to each of six ecotypes with minimap2, given all of them at once.
 """
 import gzip
 import itertools
@@ -210,6 +211,41 @@ def test_minimap2(pool):
         out[name] = dict(source=s, minimap2=len(mapped), both=len(both), same_place=near, edits=edits,
                          longer=len(longer), longer_found=len(longer & found.keys()))
     return out
+
+
+def test_ecotypes(pool):
+    split(1, 1_000_000)
+    reads = [f"{WORK}/part0_{m}.fa" for m in (0, 1)]
+    both = pool.submit(estimate, files(STRAINS), reads, f"{WORK}/hits")
+    owner, joined = {}, f"{WORK}/all.fna"
+    with open(joined, "w") as out:
+        for accession in STRAINS.values():
+            with open(f"{GENOMES}/{accession}.fna") as f:
+                for line in f:
+                    if line.startswith(">"):
+                        owner[line[1:].split()[0]] = accession
+                    out.write(line)
+    sam = subprocess.run([MINIMAP2, "-ax", "sr", "--secondary=no", "-t", "8", joined, *reads],
+                         check=True, capture_output=True, text=True).stdout
+    best = {}
+    for line in sam.splitlines():
+        f = line.split("\t")
+        if line.startswith("@") or int(f[1]) & 0x904:
+            continue
+        aligned = sum(int(n) for n, op in _cigar(f[5]) if op in "MID=X")
+        # Of two mates, the one with the longer alignment counts.
+        best[f[0]] = max(best.get(f[0], (0, "")), (aligned, owner[f[2]]))
+    result = both.result()
+    n = result["fragments"]
+    print("strain | pairs found: RiffStorm, minimap2 | by chance | estimate, 95% interval, chance of a hit, kappa, reliable")
+    for name, accession in STRAINS.items():
+        s = source(result, accession)
+        mapped = sum(a == accession for _, a in best.values())
+        f = s["fraction"] or dict(value=0, low=0, high=0)
+        print(f"{name:16} | {s['detected']:.4%} {mapped / n:.4%} | {s['hits_reversed'] / n:.4%} | {f['value']:.3%} "
+              f"({f['low']:.3%} to {f['high']:.3%}) {s['sensitivity'] or 0:.2f} {(s['kappa_ud'] or f)['value']:.3f} {s['reliable']}")
+        s["minimap2"] = mapped
+    return result
 
 
 def _cigar(text):

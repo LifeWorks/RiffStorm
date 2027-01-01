@@ -601,7 +601,77 @@ Most hits are to HLII genomes, which are known to dominate warm surface water. F
 than 0.3% of the pairs are found, and the extrapolated `fraction` is meaningless: up to 63% for one reference, and 123% for all
 together. All of these were marked as not reliable. The program now prints `detected` instead in such cases.
 
-Not tested: other samples, and references in greater number. All 109 genomes at once were not tried.
+All 109 genomes of *Prochlorococcus* and relatives at once, with 200,000 pairs: 13.2% of the pairs have a hit. 67 genomes have another one
+that is too similar to tell apart, and only 5 estimates are reliable. Give one genome of each group of similar ones.
+
+### Other samples
+
+Measured on 2027-01-01: the first million pairs of each sample, with one reference for each of six ecotypes at once. minimap2 got the
+same six genomes together (preset `sr`), and each pair counts for the genomes of its primary alignments. The expectations were
+written down before the samples were analysed. All files match the checksums of the archive.
+
+| Sample | Origin | Expected |
+|---|---|---|
+| ERR599140 | Mediterranean Sea, surface, reads of about 96 bases | mostly HLI |
+| SRR5720286 | North Atlantic (BATS), 10 m | mostly HLII |
+| SRR5788302 | South Atlantic, 40 degrees south, 6 m | mostly HLI |
+| SRR5788244 | South Pacific, 4580 m | almost nothing |
+| SRR5720287 | North Pacific (ALOHA), 115 m, same day as SRR5720288 | still much HLII, clearly more LLI |
+
+Fraction of pairs found, RiffStorm (`detected`) / minimap2:
+
+| Reference | SRR5720288 (Pacific, 5 m) | ERR599140 | SRR5720286 | SRR5788302 | SRR5788244 | SRR5720287 (115 m) |
+|---|---|---|---|---|---|---|
+| MED4 (HLI) | 0.247% / 0.276% | 9.546% / 9.096% | 0.053% / 0.050% | 1.106% / 0.977% | 0.127% / 0.107% | 0.052% / 0.048% |
+| MIT9312 (HLII) | 8.610% / 7.023% | 0.101% / 0.113% | 0.979% / 0.790% | 0.029% / 0.030% | 0.051% / 0.036% | 0.447% / 0.361% |
+| NATL2A (LLI) | 0.014% / 0.023% | 0.858% / 0.827% | 0.013% / 0.009% | 0.167% / 0.145% | 0.011% / 0.012% | 2.541% / 2.023% |
+| SS120 (LLII) | 0.005% / 0.018% | 0.015% / 0.010% | 0.014% / 0.011% | 0.008% / 0.013% | 0.010% / 0.006% | 0.027% / 0.027% |
+| MIT9211 (LLIII) | 0.001% / 0.019% | 0.005% / 0.009% | 0.004% / 0.008% | 0.006% / 0.017% | 0.001% / 0.005% | 0.013% / 0.022% |
+| MIT9313 (LLIV) | 0.008% / 0.122% | 0.021% / 0.022% | 0.010% / 0.112% | 0.027% / 0.298% | 0.019% / 0.072% | 0.003% / 0.126% |
+
+- In the three other surface samples the dominant ecotype is the expected one, and both programs agree on it. Where both find more than 0.1%
+  of the pairs, apart from MIT9313, the two differ by at most 26%.
+- At station ALOHA, LLI rises from 0.014% at 5 m to 2.5% at 115 m, as expected. HLII falls from 8.6% to 0.45%, more than expected:
+  LLI is found five times as often.
+- minimap2 finds 4 to 43 times more pairs for MIT9313, except in ERR599140. In these five samples, 87% to 94% of the
+  alignments lie in three pieces of 5 kb, with a median length of 28 to 34 bases. In SRR5788302, where the sequences were looked at,
+  they are repeats of three bases (`GCT`, `AAC`). They do not show that this ecotype is present.
+- In the six samples, 30% to 93% of the alignments to SS120 and MIT9211 lie in three pieces of 5 kb as well. Hits of
+  about 0.01% to such a reference therefore do not show that it is present.
+- The deep sample is not empty: 0.13% of the pairs hit MED4. Their alignments are spread over 287 of its 332 pieces of 5 kb, so
+  this is DNA of a close relative. Whether it sank from the surface or got into the sample otherwise cannot be seen from the reads.
+- Reliable estimates: MED4 9.8% (9.2% to 10.3%) in ERR599140 and MIT9312 1.23% (1.12% to 1.38%) in SRR5720286. All others are
+  marked as not reliable, and some of their values are meaningless, up to 38%. This includes NATL2A in SRR5720287, the dominant one: its relatives
+  there are so diverged (kappa 0.19) that only 45% of their pairs have a hit. Use `detected`, 2.5%, as a lower bound. For NATL2A in ERR599140 (0.92%, 0.86% to 1.12%) the interval of kappa is
+  0.056 wide, just above the limit of 0.05.
+
+Repeated estimates in 20 disjoint parts of 200,000 pairs, for references of which at least half of the pairs have a hit:
+
+| Sample | Reference | Mean | Spread (95% range) | Mean width of the interval | Reliable parts |
+|---|---|---|---|---|---|
+| ERR599140 | MED4 | 9.81% | 0.31% | 1.14% | 20 |
+| ERR599140 | NATL2A | 0.91% | 0.13% | 0.38% | 9 |
+| SRR5720286 | MIT9312 | 1.29% | 0.12% | 0.31% | 20 |
+| SRR5788302 | MED4 | 1.60% | 2.20% | 1.69% | 8 |
+| SRR5788302 | NATL2A | 0.24% | 0.12% | 0.46% | 2 |
+
+The large spread for MED4 in SRR5788302 comes from relatives with a kappa of about 0.11, close to the limit, and mostly from one part with an estimate of 3.8%, which is
+marked as not reliable. The reliable parts all lie between 1.28% and 1.41%.
+
+Simulated pairs added to 20 parts of the deep sample, as [above](#known-additions):
+
+| Added genome | In the sample before | Added | Kappa 0.02 | Kappa 0.05 | Kappa 0.1 | Kappa 0.15 |
+|---|---|---|---|---|---|---|
+| SS120 (LLII) | 0.011% | 1% | 0.99 (100%) | 1.02 (100%) | 1.02 (95%) | 1.07 (85%), not reliable |
+| SS120 (LLII) | 0.011% | 10% | 1.00 (100%) | 1.00 (100%) | 1.00 (95%) | 0.99 (95%), not reliable |
+| MED4 (HLI) | 0.124% | 1% | 1.12 (55%), not reliable | 1.02 (100%) | 1.15 (55%) | 1.54 (40%), not reliable |
+| MED4 (HLI) | 0.124% | 10% | 1.00 (95%) | 1.00 (100%) | 1.00 (100%) | 1.02 (100%), not reliable |
+| MIT9312 (HLII) | 0.049% | 1% | 1.05 (80%), not reliable | 1.01 (100%) | 1.06 (95%) | 1.06 (100%), not reliable |
+| MIT9312 (HLII) | 0.049% | 10% | 1.00 (100%) | 1.00 (100%) | 1.01 (100%) | 0.92 (100%), not reliable |
+
+The values for MED4 with 1% added compare with an expected value that is too low, as in the first sample: the 0.12% before is the fraction `detected`.
+
+Not tested: samples from other environments than the sea, and a sample of known composition.
 
 ## Not tested
 
