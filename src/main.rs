@@ -395,6 +395,11 @@ fn compare_reads(args: &ReadsArgs) -> Result<()> {
                 100.0 * f.high,
                 kappa.value,
             ),
+            (Some(_), _) if !s.similar.is_empty() => eprintln!(
+                "{}: too similar to {} to tell whose the reads are; only the sum of their fractions is known",
+                s.reference,
+                s.similar.join(", ")
+            ),
             (Some(_), _) => eprintln!(
                 "{}: {:.3}% of the reads found; too few or too diverged for a reliable estimate",
                 s.reference,

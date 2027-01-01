@@ -105,11 +105,11 @@ node. The results are identical for every number of threads that was compared (1
 
 | References | Threads | Time | Peak memory |
 |---|---|---|---|
-| 1 | 1 | 307 s | 75 MB |
-| 1 | 8 | 43 s | 106 MB |
-| 1 | 16 | 34 s | 105 MB |
-| 6 | 1 | 696 s | 254 MB |
-| 6 | 8 | 94 s | 372 MB |
-| 6 | 16 | 53 s | 372 MB |
+| 1 | 1 | 314 s | 75 MB |
+| 1 | 8 | 44 s | 105 MB |
+| 1 | 16 | 34 s | 134 MB |
+| 6 | 1 | 690 s | 251 MB |
+| 6 | 8 | 91 s | 415 MB |
+| 6 | 16 | 53 s | 456 MB |
 
 Not measured: genomes above 64 Mb, real eukaryotic genomes with many repeats, and `reads` with more than ten references.

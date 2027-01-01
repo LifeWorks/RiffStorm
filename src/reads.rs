@@ -31,6 +31,8 @@ const MIN_SENSITIVITY: f64 = 0.7;
 const PREFERENCE: f64 = 2.0;
 /// Largest typical kappa of either of two groups.
 const REACH: f64 = 0.2;
+/// References that share this much of their sequence, in exact matches of two clouds, are not told apart.
+const SAME: f64 = 0.8;
 /// A second group of relatives must raise the log-likelihood by this much,
 const MIN_GAIN: f64 = 10.0;
 /// and by this many standard deviations of the sum over segments.
@@ -240,10 +242,14 @@ impl<'a> ReadIndex<'a> {
                 None => best.push(new),
             }
         };
-        let expected = |mate: usize| {
+        // Clouds of a mate that was not found. Its place is unknown, so that it may start at any base of a
+        // cloud: the place of the other mate serves as a random number. Always taking the most clouds
+        // that fit would make such reads look more diverged than they are.
+        let expected = |mate: usize, found: &Hit| {
+            let base = found.start.div_euclid(k as i64).rem_euclid(k as i64) as usize;
             kmers
                 .get(mate)
-                .map_or(0, |m| known_length(m[0].len(), k) / k)
+                .map_or(0, |m| known_length(m[0].len(), k).saturating_sub(base) / k)
         };
         for strand in [Strand::Plus, Strand::Minus] {
             let own = strand as usize;
@@ -254,7 +260,7 @@ impl<'a> ReadIndex<'a> {
                 None => vec![],
             };
             for h in &first {
-                let clouds = || self.covered(h, &kmers[0][own]).count() + expected(1);
+                let clouds = || self.covered(h, &kmers[0][own]).count() + expected(1, h);
                 if h.clouds.len() >= min_matches {
                     offer(h.contig, h.start, strand, h.clouds.len(), clouds());
                 }
@@ -286,12 +292,80 @@ impl<'a> ReadIndex<'a> {
                 }
             }
             for m in second.iter().filter(|m| m.clouds.len() >= min_matches) {
-                let clouds = self.covered(m, &kmers[1][1 - own]).count() + expected(0);
+                let clouds = self.covered(m, &kmers[1][1 - own]).count() + expected(0, m);
                 offer(m.contig, m.start, strand, m.clouds.len(), clouds);
             }
         }
         best.sort_by_key(|b| b.reference);
         best
+    }
+
+    /// For each reference, the others that have nearly all of its sequence or the other way around.
+    fn similar(&self) -> Vec<Vec<usize>> {
+        let n = self.references.len();
+        let mut out = vec![vec![]; n];
+        if n < 2 {
+            return out;
+        }
+        // Pairs of adjacent clouds, each with the references that have it.
+        let mut pairs: Vec<((u64, u64), usize)> = vec![];
+        for (r, reference) in self.references.iter().enumerate() {
+            for c in &reference.contigs {
+                for w in c.seeds.windows(2) {
+                    if let [Some(a), Some(b)] = w {
+                        pairs.push(((*a, *b), r));
+                    }
+                }
+            }
+        }
+        pairs.sort_unstable();
+        pairs.dedup();
+        let mut total = vec![0usize; n];
+        for &(_, r) in &pairs {
+            total[r] += 1;
+        }
+        let shared: Vec<Vec<usize>> = (0..n)
+            .into_par_iter()
+            .map(|other| {
+                let mut seen = vec![false; pairs.len()];
+                let mut mark = |pair: (u64, u64)| {
+                    let first = pairs.partition_point(|p| p.0 < pair);
+                    for (i, p) in pairs.iter().enumerate().skip(first) {
+                        // All references with the pair are marked together.
+                        if p.0 != pair || seen[i] {
+                            break;
+                        }
+                        seen[i] = true;
+                    }
+                };
+                for c in &self.references[other].contigs {
+                    let mut kmers = vec![None; c.seq.len()];
+                    scan(&c.seq, self.k, |at, code| kmers[at] = code);
+                    for at in 0..c.seq.len().saturating_sub(self.k) {
+                        if let (Some(a), Some(b)) = (kmers[at], kmers[at + self.k]) {
+                            mark((a, b));
+                            let [a, b] = [a, b].map(|x| reverse_complement(x, self.k));
+                            mark((b, a));
+                        }
+                    }
+                }
+                let mut shared = vec![0; n];
+                for (p, _) in pairs.iter().zip(&seen).filter(|(_, &seen)| seen) {
+                    shared[p.1] += 1;
+                }
+                shared
+            })
+            .collect();
+        for (r, similar) in out.iter_mut().enumerate() {
+            for other in (0..n).filter(|&o| o != r) {
+                let same =
+                    |a: usize, b: usize| shared[b][a] as f64 >= SAME * total[a].max(1) as f64;
+                if same(r, other) || same(other, r) {
+                    similar.push(other);
+                }
+            }
+        }
+        out
     }
 
     fn segment(&self, hit: &Best) -> usize {
@@ -373,6 +447,9 @@ pub struct Source {
     pub kappa_cud: Option<Estimate>,
     /// Groups of relatives of different divergence, closest first: two if the matches clearly show them.
     pub groups: Vec<Relatives>,
+    /// Other references that are too similar to tell whose the reads are. Only the sum of the fractions
+    /// is then known, and the interval goes from 0 to the sum of the upper ends.
+    pub similar: Vec<String>,
     /// False if there are too few hits, or if they are too diverged to extrapolate to the rest.
     pub reliable: bool,
     /// Hits by number of matching clouds.
@@ -1162,6 +1239,13 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
     };
     let (beta, gamma) = rayon::join(|| outcome(Shape::Beta), || outcome(Shape::Gamma));
 
+    let similar = index.similar();
+    let upper = |r: usize| {
+        let ends = [&beta, &gamma]
+            .into_iter()
+            .flat_map(|o| [&o.estimates[r], &o.wide[r]]);
+        ends.flatten().map(|e| e[0].high).fold(0.0, f64::max)
+    };
     (0..references)
         .map(|r| {
             let likelihood = |o: &Outcome| o.fits[r].map_or(f64::MIN, |f| f.log_likelihood);
@@ -1181,6 +1265,10 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 Some(out)
             };
             let mut fraction = both(0);
+            if let (Some(f), false) = (&mut fraction, similar[r].is_empty()) {
+                f.low = 0.0;
+                f.high = (f.high + similar[r].iter().map(|&o| upper(o)).sum::<f64>()).min(1.0);
+            }
             if let Some(f) = &mut fraction {
                 // Less than one fragment cannot be told from none.
                 if f.low * fragments < 1.0 {
@@ -1213,6 +1301,10 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 kappa_ud,
                 kappa_cud: both(2),
                 groups: best.groups[r].clone(),
+                similar: similar[r]
+                    .iter()
+                    .map(|&o| index.references[o].name.clone())
+                    .collect(),
                 reliable,
                 by_matches: best.split[r].clone(),
                 by_matches_reversed: reversed[r].clone(),

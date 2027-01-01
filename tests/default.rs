@@ -978,6 +978,64 @@ mod reads {
     }
 
     #[test]
+    fn nearly_identical_references_are_not_told_apart() {
+        let genome = random(200_000, 26);
+        // The sample has a relative of the first, and more of the second.
+        let twin = diverge(&genome, 27, 0.001);
+        let own = pairs(&diverge(&genome, 29, 0.05), 400, "a");
+        let others = pairs(&twin, 40, "b");
+        let files = [0, 1].map(|i| own[i].clone() + &others[i]);
+        let truth = [500.0 / 5500.0, 5000.0 / 5500.0];
+        let references = [
+            reference("one", &genome),
+            reference("two", &twin),
+            reference("far", &random(200_000, 31)),
+        ];
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &OPTIONS).unwrap();
+        let sum: f64 = sample.sources[..2]
+            .iter()
+            .map(|s| s.fraction.unwrap().value)
+            .sum();
+        assert!((sum - 1.0).abs() < 0.02, "{sum}");
+        for (i, other) in [(0, "two"), (1, "one")] {
+            let source = &sample.sources[i];
+            assert_eq!(source.similar, [other]);
+            assert!(!source.reliable);
+            let fraction = source.fraction.unwrap();
+            assert!(
+                fraction.low <= truth[i] && truth[i] <= fraction.high,
+                "{fraction:?}"
+            );
+        }
+        assert!(sample.sources[2].similar.is_empty());
+    }
+
+    #[test]
+    fn mates_that_are_not_found_cover_as_many_clouds_as_others() {
+        let genome = random(200_000, 24);
+        let [a, _] = pairs(&genome, 37, "r");
+        let noise = random(150 * a.lines().count(), 25);
+        let mates = a
+            .lines()
+            .enumerate()
+            .map(|(i, line)| match line.starts_with('>') {
+                true => format!("{line}\n"),
+                false => format!("{}\n", &noise[150 * i..150 * (i + 1)]),
+            });
+        let b: String = mates.collect::<String>().replace("/1", "/2");
+        let (_, table) = run(&[reference("g", &genome)], &[&a, &b], &OPTIONS).unwrap();
+        let clouds: Vec<f64> = table
+            .lines()
+            .skip(1)
+            .map(|l| l.split('\t').nth(6).unwrap().parse().unwrap())
+            .collect();
+        assert!(clouds.len() > 5000);
+        // A read of 150 bases covers 11 clouds, or 12 if it starts at one of 7 of the 12 bases.
+        let mean = clouds.iter().sum::<f64>() / clouds.len() as f64;
+        assert!((mean - 2.0 * (11.0 + 7.0 / 12.0)).abs() < 0.03, "{mean}");
+    }
+
+    #[test]
     fn malformed_reads_are_errors() {
         let g = [reference("g", &random(5_000, 15))];
         let read = random(100, 16);

@@ -17,9 +17,11 @@ fixes them.
 | [#6](https://github.com/LifeWorks/RiffStorm/issues/6) | Matching time grows faster than genome length for a fixed k | Original | Open; measured in [PERFORMANCE.md](PERFORMANCE.md#genome-length). A warning and `--max-occurrences` help |
 | [#7](https://github.com/LifeWorks/RiffStorm/issues/7) | A single match counts for every cloud with the same k-mer | Original | Fixed in `blocks.tsv`: a target position counts once in a block; hits are unchanged; see [BLOCKS.md](BLOCKS.md) |
 | [#8](https://github.com/LifeWorks/RiffStorm/issues/8) | E-values of hits are too optimistic with expanded clouds | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#expanded-clouds). Blocks are not affected |
-| [#9](https://github.com/LifeWorks/RiffStorm/issues/9) | Intervals of read fractions are too narrow for diverged reads and several references | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#reads-of-a-sample) |
+| [#9](https://github.com/LifeWorks/RiffStorm/issues/9) | Intervals of read fractions are too narrow for diverged reads and several references | RiffStorm | Open: causes #12 and #13 are fixed, and what remains is near the limit of detection, at a kappa of 0.15; measured in [VALIDATION.md](VALIDATION.md#reads-of-a-sample) |
 | [#10](https://github.com/LifeWorks/RiffStorm/issues/10) | Unknown bases in reads are counted as divergence | RiffStorm | Fixed; test `unknown_bases_are_not_divergence` |
 | [#11](https://github.com/LifeWorks/RiffStorm/issues/11) | Read fractions are wrong for a mixture of close and distant relatives | RiffStorm | Fixed with a second group of relatives; test `close_and_distant_relatives`, measured in [VALIDATION.md](VALIDATION.md#close-and-distant-relatives-together) |
+| [#12](https://github.com/LifeWorks/RiffStorm/issues/12) | Mates that are not found count as covering too many clouds | RiffStorm | Fixed; test `mates_that_are_not_found_cover_as_many_clouds_as_others` |
+| [#13](https://github.com/LifeWorks/RiffStorm/issues/13) | Reads are split arbitrarily between nearly identical references | RiffStorm | Fixed: reported in `similar`; test `nearly_identical_references_are_not_told_apart`, measured in [VALIDATION.md](VALIDATION.md#nearly-identical-references) |
 
 ## Bugs of the original fixed before issues were used
 

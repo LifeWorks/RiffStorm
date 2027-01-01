@@ -51,7 +51,7 @@ fits are repeated until they are stable.
 
 `reads.json` has, for each reference in `sources`: `hits`, `hits_reversed`, `detected` (the fraction of reads
 with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model),
-`sensitivity`, `kappa_ud`, `kappa_cud`, `groups` (fraction and `kappa_ud` of one or two groups of relatives), `reliable`, and the hits by number of matches. Kappa includes
+`sensitivity`, `kappa_ud`, `kappa_cud`, `groups` (fraction and `kappa_ud` of one or two groups of relatives), `reliable`, `similar` (other references that cannot be told apart from this one), and the hits by number of matches. Kappa includes
 sequencing errors. With `--hits`, `read_hits.tsv` lists every hit; `start` is that of the leftmost
 mate, counted from 0, and can be negative at the end of a contig.
 
@@ -68,8 +68,10 @@ to 100%.
   a genome cannot be told apart.
 - Reads that are too diverged to be found leave no trace, so the fraction is that within reach. For pairs of 150
   bases, that is a kappa of about 0.15.
-- Near that limit, and with several related references, the intervals are too narrow
+- Near that limit the intervals are somewhat too narrow, and the fraction is too low if divergence varies along the genome
   ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
+- References that share at least 80% of their sequence in exact matches of 24 bases (about 99% identity) cannot be told apart. They are never
+  `reliable`, and only the sum of their fractions means something. Give one genome of each such group.
 - Two groups of relatives of similar divergence cannot be told apart. In simulations at a kappa of 0.05 and 0.13 the
   estimate was about 4% too low, and some `reliable` intervals missed the truth. More than two groups are not modelled.
   Give genomes close to each group.

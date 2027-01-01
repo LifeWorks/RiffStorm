@@ -91,11 +91,13 @@ def one(case):
     mates = [] if background == "single" else ["--mates", f"{out}/1.fa"]
     subprocess.run([TOOL, "reads", "-t", "1", "-o", out, "--reads", f"{out}/0.fa", *mates, *OPTIONS, reference, *listed], check=True, capture_output=True)
     with open(f"{out}/reads.json") as f:
-        result = json.load(f)["sources"][0]
+        sources = json.load(f)["sources"]
+    result = sources[0]
     subprocess.run(["rm", "-r", out], check=True)
     keep = ("hits", "hits_reversed", "fraction", "fraction_beta", "fraction_gamma", "sensitivity", "kappa_ud", "reliable")
     return dict(kappa=kappa, variation=variation, fraction=fraction, background=background,
-                repeat=repeat, reference=reference.stem, true_fraction=(own + far) / PAIRS,
+                repeat=repeat, reference=reference.stem, sources=sources if listed else None,
+                others=[f.stem for f in chosen] if background in ("real", "listed") else [], counts=counts.tolist(), true_fraction=(own + far) / PAIRS,
                 true_kappa=changed, **{"estimate_" + k: result[k] for k in keep})
 
 

@@ -412,14 +412,14 @@ Parameters: storm 20, boundary 240, good_min 2
 
 ## Reads of a sample
 
-Measured on 2026-12-31 with `bench/validate_reads.py`, 100 repeats per condition. The method is described in
+Measured on 2027-01-01 with `bench/validate_reads.py`, 100 repeats per condition. The method is described in
 [READS.md](READS.md). A sample has 100,000 fragments with reads of 150 bases and 0.5% errors. A known fraction of them
 comes from a diverged copy of a random real genome, the rest from elsewhere. If kappa varies, it does so between
 regions of 5 to 20 kb, with a coefficient of variation of 0.5.
 
 | Criterion | Result |
 |---|---|
-| Intervals cover the true fraction in 90% to 98% of the samples, for fractions of 0.1% to 50% and kappa up to 0.15 | **Partly met.** 95.6% over all 32 conditions together. Of the single conditions, 19 are within the range, 10 above it, and 3 below it, the lowest at 85% |
+| Intervals cover the true fraction in 90% to 98% of the samples, for fractions of 0.1% to 50% and kappa up to 0.15 | **Partly met.** With pairs and unrelated background, 96.6% over all 32 conditions together. Of the single conditions, 22 are within the range, 10 above it, and none below it. Single reads at a kappa of 0.15 reach only 72% for a fraction of 0.1% |
 | Bias at a larger kappa is reported | See the table |
 | Memory does not depend on the number of reads | Met: see [PERFORMANCE.md](PERFORMANCE.md#reads) |
 
@@ -430,25 +430,25 @@ interval covers the true fraction. With 100 repeats, a true coverage of 95% give
 
 | Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
 |---|---|---|---|---|---|---|---|
-| 0.02 | no | 1.00 (93%) | 1.00 (96%) | 1.00 (100%) | 1.00 (100%) | 100% | 100% |
-| 0.02 | yes | 1.00 (95%) | 1.00 (95%) | 1.00 (99%) | 1.00 (100%) | 100% | 100% |
-| 0.05 | no | 1.00 (93%) | 1.00 (97%) | 1.00 (99%) | 1.00 (100%) | 100% | 100% |
-| 0.05 | yes | 1.00 (95%) | 1.00 (98%) | 1.00 (100%) | 1.00 (99%) | 99% | 100% |
-| 0.1 | no | 1.00 (93%) | 1.00 (96%) | 1.00 (99%) | 1.00 (100%) | 95% | 100% |
-| 0.1 | yes | 0.99 (97%) | 0.99 (96%) | 0.99 (93%) | 0.98 (89%) | 85% | 80% |
-| 0.15 | no | 1.15 (94%) | 1.04 (93%) | 1.02 (96%) | 1.02 (85%) | 53% | 0% |
-| 0.15 | yes | 0.98 (92%) | 0.93 (96%) | 0.95 (89%) | 0.97 (92%) | 61% | 6% |
-| 0.2 | no | 1.80 (79%) | 1.10 (85%) | 1.13 (83%) | 1.09 (87%) | 13% | 0% |
-| 0.2 | yes | 0.92 (78%) | 0.96 (87%) | 1.01 (91%) | 0.98 (90%) | 40% | 1% |
-| 0.3 | no | 884 (27%) | 94 (71%) | 4.48 (52%) | 1.99 (37%) | 0% | 0% |
-| 0.3 | yes | 0.49 (68%) | 0.91 (71%) | 0.94 (75%) | 0.82 (68%) | 22% | 0% |
+| 0.02 | no | 1.00 (91%) | 1.00 (98%) | 1.00 (100%) | 1.00 (99%) | 100% | 99% |
+| 0.02 | yes | 1.00 (96%) | 1.00 (98%) | 1.00 (97%) | 1.00 (99%) | 100% | 99% |
+| 0.05 | no | 1.00 (96%) | 1.00 (95%) | 1.00 (100%) | 1.00 (100%) | 100% | 100% |
+| 0.05 | yes | 1.00 (95%) | 1.00 (95%) | 1.00 (100%) | 1.00 (99%) | 99% | 100% |
+| 0.1 | no | 1.01 (95%) | 1.00 (98%) | 1.00 (99%) | 1.00 (100%) | 95% | 100% |
+| 0.1 | yes | 1.00 (96%) | 0.99 (98%) | 0.99 (98%) | 0.99 (97%) | 84% | 78% |
+| 0.15 | no | 1.08 (90%) | 1.03 (93%) | 1.01 (98%) | 1.00 (100%) | 54% | 0% |
+| 0.15 | yes | 0.86 (90%) | 0.95 (91%) | 0.97 (95%) | 0.94 (95%) | 62% | 7% |
+| 0.2 | no | 1.88 (85%) | 1.21 (84%) | 1.05 (87%) | 1.05 (92%) | 13% | 0% |
+| 0.2 | yes | 0.85 (86%) | 0.90 (86%) | 0.98 (95%) | 0.89 (91%) | 43% | 0% |
+| 0.3 | no | 960 (25%) | 96 (72%) | 1.30 (62%) | 1.97 (46%) | 0% | 0% |
+| 0.3 | yes | 0.39 (76%) | 0.76 (73%) | 0.70 (84%) | 0.94 (73%) | 25% | 0% |
 
 ### Single reads, with unrelated background
 
 | Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
 |---|---|---|---|---|---|---|---|
-| 0.05 | yes | 1.00 (96%) | 1.00 (95%) | 1.00 (98%) | 1.00 (97%) | 97% | 88% |
-| 0.15 | yes | 0.92 (81%) | 0.95 (89%) | 0.96 (93%) | 0.96 (85%) | 54% | 2% |
+| 0.05 | yes | 0.99 (90%) | 1.00 (96%) | 1.00 (99%) | 1.00 (99%) | 97% | 90% |
+| 0.15 | yes | 1.14 (72%) | 0.93 (90%) | 0.95 (92%) | 0.96 (99%) | 53% | 1% |
 
 ### Pairs, with background from related genomes that are also references
 
@@ -456,12 +456,12 @@ The background comes from up to five other real genomes, given as references too
 
 | Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
 |---|---|---|---|---|---|---|---|
-| 0.05 | yes | 1.03 (79%) | 1.01 (87%) | 1.00 (97%) | 1.00 (92%) | 99% | 100% |
-| 0.15 | yes | 0.88 (74%) | 0.95 (88%) | 0.97 (88%) | 0.97 (80%) | 65% | 16% |
+| 0.05 | yes | 1.01 (90%) | 1.00 (98%) | 1.00 (99%) | 1.00 (99%) | 99% | 93% |
+| 0.15 | yes | 0.85 (91%) | 0.91 (89%) | 0.93 (93%) | 0.90 (91%) | 65% | 7% |
 
 ### Pairs, with background from related genomes that are not references
 
-The same background, but only one reference.
+The same background, but only one reference. Measured on 2026-12-31 with an earlier version, and not repeated.
 
 | Kappa | Varies | 0.1% of reads | 1.0% of reads | 10.0% of reads | 50.0% of reads | Chance of a hit | Reliable |
 |---|---|---|---|---|---|---|---|
@@ -472,42 +472,59 @@ The same background, but only one reference.
 
 Another 10% of the pairs come from a second copy of the same reference, diverged independently at a kappa of 0.13. The
 estimate should be the sum of both groups. 40 repeats of 200,000 pairs; "was" is the version with only one group of
-relatives, on the same samples ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)).
+relatives, on other samples ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)).
 
 | Kappa of the close group | 0.1% of reads | 1% of reads | 10% of reads | 50% of reads |
 |---|---|---|---|---|
-| 0 | 1.00 (95%); was 1.21 (60%) | 0.96 (98%); was 9.09 (0%) | 0.97 (88%); was 1.55 (10%) | 0.99 (95%); was 0.95 (5%) |
-| 0.02 | 1.06 (100%); was 1.05 (95%) | 1.09 (98%); was 1.33 (22%) | 1.03 (95%); was 0.90 (8%) | 1.01 (98%); was 0.95 (2%) |
-| 0.05 | 0.99 (98%); was 0.99 (92%) | 1.00 (98%); was 1.00 (95%) | 0.96 (95%); was 0.92 (10%) | 0.96 (70%); was 0.96 (5%) |
-| 0.1 | 0.97 (95%); was 0.97 (92%) | 0.97 (98%); was 0.97 (88%) | 0.97 (98%); was 0.97 (88%) | 0.98 (98%); was 0.97 (85%) |
+| 0 | 0.99 (95%); was 1.21 (60%) | 0.96 (100%); was 9.09 (0%) | 0.98 (92%); was 1.55 (10%) | 0.99 (90%); was 0.95 (5%) |
+| 0.02 | 1.00 (92%); was 1.05 (95%) | 1.06 (92%); was 1.33 (22%) | 0.99 (92%); was 0.90 (8%) | 1.00 (98%); was 0.95 (2%) |
+| 0.05 | 0.97 (98%); was 0.99 (92%) | 1.00 (95%); was 1.00 (95%) | 0.95 (85%); was 0.92 (10%) | 0.96 (68%); was 0.96 (5%) |
+| 0.1 | 0.95 (92%); was 0.97 (92%) | 0.96 (98%); was 0.97 (88%) | 0.96 (90%); was 0.97 (88%) | 0.98 (98%); was 0.97 (85%) |
 
-- Over all conditions, 94% of the intervals cover the truth (47% before), and 91% of those of `reliable` estimates (41%
-  before).
-- The weakest case is a kappa of 0.05 with 50% of the reads: 4% too low, and covered in 70%. The groups are then too alike
+- Over all conditions, 92% of the intervals cover the truth (47% before), and 86% of those of `reliable` estimates (41%
+  before). On the same samples, this is slightly less than just before the correction of the number of clouds (94% and 89%,
+  [issue #12](https://github.com/LifeWorks/RiffStorm/issues/12)), which lowers all estimates a little.
+- The weakest case is a kappa of 0.05 with 50% of the reads: 4% too low, and covered in 68%. The groups are then too alike
   to tell them apart, and the fit with one group is slightly wrong.
-- If the distant group has a kappa of 0.25, most of its reads cannot be found. `reliable` is then true in 17% of 640
+- Measured before that correction: if the distant group has a kappa of 0.25, most of its reads cannot be found. `reliable` is then true in 17% of 640
   samples (42% before). All these intervals overlap the range from the close group alone to the sum of both, a weak
   criterion. The estimate itself can be more than 10% below the sum.
 
 The limit for the kappa of each group, 0.2, was added after a first round, in which the second group was sometimes fitted
 to reads that leave no hits. The numbers here are from new random samples.
 
-The other tables in this section were measured before the second group was added. Repeated with 40 new samples per
-condition, for a kappa up to 0.15, the intervals cover the truth in 95.5% with unrelated background, 95.0% for single reads,
-and 88.7% if the related genomes are references too.
+### Nearly identical references
+
+If two references are nearly identical, nothing in the reads tells which one they come from
+([issue #13](https://github.com/LifeWorks/RiffStorm/issues/13)). In 480 samples with several references, the genome of interest
+shared at least 90% of its 24-mers with another reference in 27. Their reads were then split at random: 1 of these 27 intervals
+covered the truth, and estimates were up to 112 times too high. Below 50%, 97% to 98% were covered at a kappa of 0.05.
+
+Such references are now listed in `similar`, never marked `reliable`, and their interval goes from 0 to the sum of the upper ends. The
+limit, 80% of the sequence in exact matches of 24 bases, was chosen from those samples. On new samples, 400 for both
+versions, except that the last two rows count all 800 samples of the new version:
+
+| Samples | Before | Now |
+|---|---|---|
+| All, covered | 88.0% | 93.2% |
+| All `reliable` ones, covered | 83% | 90% |
+| With a nearly identical reference (22), covered | 9% | 100%, with very wide intervals |
+| Others at a kappa of 0.05, covered | 96.2% | 96.2% (372 samples) |
+| Others at a kappa of 0.15, covered | 89.1% | 90.6% (382 samples) |
 
 ### What the results show
 
 - Up to a kappa of 0.1, the median estimate is within 2% of the truth with unrelated background.
-- At 0.15, 40% to 50% of the reads have no hit. Estimates are 7% too low to 15% too high, and some intervals are too
+- At 0.15, 40% to 50% of the reads have no hit. Estimates are right if the divergence is the same everywhere, except for the smallest
+  fraction. If it varies, they are 3% to 15% too low, because the shape of the variation is not known. Some intervals are too
   narrow ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
 - At 0.2 and above, fractions cannot be used. Small ones can be wrong by orders of magnitude, and
   `reliable` is almost always false.
 - `reliable` is not a guarantee. With unrelated background and a kappa up to 0.1 it is right in 97% of the samples. At
-  0.15 it is rarely true (23 of 800 samples), and then only 39% of the intervals cover the truth.
+  0.15 it is rarely true (29 of 800 samples), and then only 45% of the intervals cover the truth.
 - **If relatives of the reference are in the sample but not among the references, their reads are counted too**, and
   the fraction can be hundreds of times that of the genome itself. `reliable` does not detect this.
-  With these relatives as references, the bias is mostly gone, but the intervals are too narrow.
+  With these relatives as references, this bias is gone, unless two references are nearly identical.
 - Not tested in the simulations: uneven coverage of genomes, trimmed reads, and other read lengths.
 
 ## Reads of a real sample
@@ -529,14 +546,14 @@ divided by the expected value and, in brackets, how often the interval covers th
 
 | Added genome | In the sample before | Added | Kappa 0.02 | Kappa 0.05 | Kappa 0.1 | Kappa 0.15 |
 |---|---|---|---|---|---|---|
-| SS120 (LLII) | 0.006% | 1% | 1.00 (100%) | 1.01 (100%) | 1.02 (100%) | 1.01 (85%), not reliable |
-| SS120 (LLII) | 0.006% | 10% | 1.00 (100%) | 1.00 (100%) | 1.01 (100%) | 1.00 (95%), not reliable |
-| MED4 (HLI) | 0.25% | 1% | 1.41 (0%) | 1.44 (0%), not reliable | 1.62 (0%), not reliable | 4.13 (0%), not reliable |
-| MED4 (HLI) | 0.25% | 10% | 1.06 (0%), not reliable | 1.01 (65%) | 1.04 (90%) | 1.11 (100%), not reliable |
-| MIT9312 (HLII) | 11.7% | 1% | 0.99 (95%) | 1.00 (100%) | 1.00 (100%), not reliable | 0.99 (100%) |
-| MIT9312 (HLII) | 11.7% | 10% | 1.01 (100%) | 0.99 (100%) | 1.00 (100%) | 0.97 (100%), not reliable |
+| SS120 (LLII) | 0.006% | 1% | 1.00 (100%) | 1.01 (100%) | 1.01 (100%) | 1.00 (85%), not reliable |
+| SS120 (LLII) | 0.006% | 10% | 1.00 (100%) | 1.00 (100%) | 1.00 (95%) | 0.99 (95%), not reliable |
+| MED4 (HLI) | 0.25% | 1% | 1.40 (0%) | 1.43 (0%), not reliable | 1.56 (0%), not reliable | 3.65 (0%), not reliable |
+| MED4 (HLI) | 0.25% | 10% | 1.06 (0%), not reliable | 1.01 (70%) | 1.03 (90%) | 1.10 (100%), not reliable |
+| MIT9312 (HLII) | 11.5% | 1% | 0.97 (95%) | 0.99 (100%) | 1.00 (100%) | 0.99 (100%) |
+| MIT9312 (HLII) | 11.5% | 10% | 1.00 (100%) | 0.95 (95%) | 0.99 (100%) | 0.95 (100%), not reliable |
 
-"Not reliable" means in more than half of the parts.
+"Not reliable" means in more than half of the parts. Measured on 2027-01-01.
 
 - A genome that is nearly absent from the sample is found at the right fraction, up to a kappa of 0.1 with
   good intervals.
@@ -545,9 +562,9 @@ divided by the expected value and, in brackets, how often the interval covers th
   ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)). With two groups this is fixed.
 - The price is that `reliable` is true less often. Of the 20 parts without additions, it was true for MIT9312 in
   all before, and now in 8. In the others a second group is possible but not clear, and the upper end of the interval rises
-  from about 13% to between 14% and 29%. The value changes little: 11.7% instead of 11.6%.
+  from about 13% to as much as 26%. The value changes little: 11.5% instead of 11.6%.
 - For MED4 the expected value is itself too low, because the fraction `detected` misses diverged relatives. The estimates are
-  0.5 to 0.8 percentage points above it, and may or may not be right. At a kappa of 0.02 and 1% added, they are marked `reliable`.
+  0.1 to 0.7 percentage points above it up to a kappa of 0.1, more at 0.15, and may or may not be right. At a kappa of 0.02 and 1% added, they are marked `reliable`.
 
 ### Comparison with minimap2
 
@@ -576,12 +593,12 @@ One million pairs.
 
 | References | Pairs with a hit | Reliable estimates |
 |---|---|---|
-| MIT9312 | 8.7% | 11.8% (10.9% to 13.3%) |
-| One for each of six ecotypes | 8.9% | None; MIT9312 is 11.7% (10.8% to 22.6%) |
-| These and four more HLII genomes | 10.9% | AS9601 4.8%, MIT9301 4.1%; MIT9312, MIT9215 and MIT9202 found in 1.0% to 1.1% each, not reliable |
+| MIT9312 | 8.7% | 11.6% (10.3% to 13.0%) |
+| One for each of six ecotypes | 8.9% | None; MIT9312 is 11.5% (10.5% to 14.7%) |
+| These and four more HLII genomes | 10.9% | AS9601 5.1%, MIT9301 4.0%; MIT9312, MIT9215 and MIT9202 found in 1.0% to 1.1% each, not reliable |
 
 Most hits are to HLII genomes, which are known to dominate warm surface water. For the other ecotypes less
-than 0.3% of the pairs are found, and the extrapolated `fraction` is meaningless: up to 67% for one reference, and 136% for all
+than 0.3% of the pairs are found, and the extrapolated `fraction` is meaningless: up to 63% for one reference, and 123% for all
 together. All of these were marked as not reliable. The program now prints `detected` instead in such cases.
 
 Not tested: other samples, and references in greater number. All 109 genomes at once were not tried.
