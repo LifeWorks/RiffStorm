@@ -421,6 +421,11 @@ fn compare_reads(args: &ReadsArgs) -> Result<()> {
                 s.reference,
                 100.0 * s.detected
             ),
+            _ if s.at_most.is_some() => eprintln!(
+                "{}: {:.3}% of the reads found; too diverged to estimate how many were missed",
+                s.reference,
+                100.0 * s.detected
+            ),
             _ => eprintln!("{}: no hits beyond those expected by chance", s.reference),
         }
     }

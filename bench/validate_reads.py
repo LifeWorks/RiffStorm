@@ -94,7 +94,7 @@ def one(case):
         sources = json.load(f)["sources"]
     result = sources[0]
     subprocess.run(["rm", "-r", out], check=True)
-    keep = ("hits", "hits_reversed", "fraction", "fraction_beta", "fraction_gamma", "sensitivity", "kappa_ud", "reliable")
+    keep = ("hits", "hits_reversed", "detected", "at_most", "fraction", "fraction_beta", "fraction_gamma", "sensitivity", "kappa_ud", "reliable")
     return dict(kappa=kappa, variation=variation, fraction=fraction, background=background,
                 repeat=repeat, reference=reference.stem, sources=sources if listed else None,
                 others=[f.stem for f in chosen] if background in ("real", "listed") else [], counts=counts.tolist(), true_fraction=(own + far) / PAIRS,

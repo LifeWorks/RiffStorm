@@ -6,6 +6,8 @@
   ([#14](https://github.com/LifeWorks/RiffStorm/issues/14)).
 - `reads` no longer misses rare references because of chance hits of reads from others, and reports `hits_by_chance`
   ([#15](https://github.com/LifeWorks/RiffStorm/issues/15)).
+- `reads` gives only `detected` and an upper limit, `at_most`, instead of a fraction if more than nine of ten reads would be missed
+  ([#16](https://github.com/LifeWorks/RiffStorm/issues/16)).
 
 ## 0.1.0 (2027-01-01)
 

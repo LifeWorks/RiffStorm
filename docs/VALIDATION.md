@@ -689,7 +689,7 @@ compared with minimap2, which got all ten genomes together; pairs that fit sever
 | *Escherichia coli* | 12% | 12.39% | 12.42% (12.14% to 12.65%) | 0.089% | 0.0754% | 0.0748% (0.0693% to 0.0815%) |
 | *Salmonella enterica* | 12% | 12.84% | 12.86% (12.63% to 13.08%) | 0.089% | 0.0795% | 0.0788% (0.0732% to 0.0838%) |
 | *Lactobacillus fermentum* | 12% | 10.48% | 10.50% (9.62% to 11.36%) | 0.0089% | 0.0094% | 0.0093% (0.0070% to 0.0114%) |
-| *Enterococcus faecalis* | 12% | 11.60% | 11.62% (11.20% to 11.94%) | 0.00089% | 0.0055% | 1.97% (0.0003% to 98.67%), not reliable |
+| *Enterococcus faecalis* | 12% | 11.60% | 11.62% (11.20% to 11.94%) | 0.00089% | 0.0055% | found in 0.0009%, at most 87% |
 | *Staphylococcus aureus* | 12% | 9.85% | 9.86% (9.62% to 10.22%) | 0.000089% | 0.00% | none, not reliable |
 | *Listeria monocytogenes* | 12% | 11.25% | 11.26% (10.95% to 11.58%) | 89.1% | 87.13% | 87.31% (86.99% to 87.62%) |
 | *Bacillus subtilis* | 12% | 11.63% | 11.65% (11.32% to 11.99%) | 0.89% | 0.82% | 0.82% (0.79% to 0.86%) |
@@ -699,8 +699,7 @@ compared with minimap2, which got all ten genomes together; pairs that fit sever
 - Every reliable estimate is within 2% of that of minimap2, and its interval covers it, from 87% down to 0.009% of the pairs.
 - For *E. faecalis* in the logarithmic sample, RiffStorm finds 0.0009% (`detected`), which is the nominal value. The higher value of minimap2
   probably comes from conserved reads of *L. monocytogenes*. With fewer than about 50 pairs, no estimate is reliable.
-- The seven relatives that are not in the samples are found in at most 0.0057% of the pairs, and have no reliable estimate. Their unreliable
-  fractions can be anything, up to 99%.
+- The seven relatives that are not in the samples are found in at most 0.0057% of the pairs, and have no reliable estimate.
 
 **Relatives as references,** as if the genomes of the strains were not known: one for each species, even sample. A reference that lacks parts of the
 genome of the strain cannot account for their reads. Expected is a range: from the pairs in parts that minimap2 aligns between the two genomes, to
@@ -721,7 +720,7 @@ all pairs of the strain.
 | S. bongori | 0.099 | 9.91% to 12.84% | 10.55% (10.11% to 11.20%) | 0.74 | 0.126 | yes |
 | S. epidermidis | 0.183 | 2.68% to 9.85% | 4.42% (1.71% to 4.90%) | 0.18 | 0.426 | no |
 | L. innocua | 0.112 | 9.63% to 11.25% | 10.16% (9.25% to 23.02%) | 0.65 | 0.143 | no |
-| B. velezensis | 0.183 | 5.22% to 11.63% | 18.46% (3.71% to 100.00%) | 0.09 | 0.484 | no |
+| B. velezensis | 0.183 | 5.22% to 11.63% | none: found in 1.69%, at most 100% | 0.09 | | no |
 
 - In both samples together, 18 estimates are reliable. 16 are in the expected range, the two others (EGD-e here, *E. fergusonii* in the logarithmic sample) less than 2% below it, and
   all intervals overlap it.
@@ -746,21 +745,36 @@ according to minimap2.
 | *Escherichia coli* | 0.089% | 0.0739% | 0.0730% | 0.0736% (0.0711% to 0.0760%) | yes |
 | *Salmonella enterica* | 0.089% | 0.0816% | 0.0805% | 0.0810% (0.0783% to 0.0831%) | yes |
 | *Lactobacillus fermentum* | 0.0089% | 0.00752% | 0.00739% | 0.00743% (0.00679% to 0.00810%) | yes |
-| *Enterococcus faecalis* | 0.00089% | 0.00454% | 0.00086% | 10.2% (0.0008% to 10.6%) | no |
+| *Enterococcus faecalis* | 0.00089% | 0.00454% | 0.00086% | none, at most 10.6% | no |
 | *Cryptococcus neoformans* | 0.00089% | 0.00040% | 0.00040% | 0.00040% (0.00034% to 0.00059%) | no |
-| *Staphylococcus aureus* | 0.000089% | 0.00012% | 0.00009% | 0.15% (0.00008% to 0.17%) | no |
+| *Staphylococcus aureus* | 0.000089% | 0.00012% | 0.00009% | none, at most 0.17% | no |
 
 - All seven reliable estimates are within 1.5% of minimap2, and their intervals cover it.
 - *C. neoformans* is found with 196 hits, 6 of them by chance, as many as minimap2 finds (192). Its estimate fits, but its kappa is too uncertain to be
   marked reliable. Before [issue #15](https://github.com/LifeWorks/RiffStorm/issues/15) was fixed, it was missed: 933 chance hits were subtracted, although most
   came from reads that other references explain.
 - *S. aureus* is found with 42 hits. Nominal are 43 pairs, and minimap2 has 58: one pair in a million is detected.
-- The estimates of *E. faecalis* and *S. aureus* are far too high, while `detected` is near the nominal value: the beta model explains a few weak hits by many
-  very distant relatives. The gamma model gives 0.0013% and 0.0001%. They are not marked reliable, and the fix of issue #15 made them worse, from 0.18% and 0.00008%.
+- *E. faecalis* and *S. aureus* are found close to their nominal values, but how many of their reads were missed cannot be estimated: a few weak hits also fit
+  many very distant relatives. They therefore have only limits. Before [issue #16](https://github.com/LifeWorks/RiffStorm/issues/16) was fixed, they had estimates of 10.2%
+  and 0.15%.
 
-The fix was also tested on the other samples of this document. Reliable estimates changed by at most 2.8%, and most not at all. In the simulations with
+The fix of issue #15 was also tested on the other samples of this document. Reliable estimates changed by at most 2.8%, and most not at all. In the simulations with
 several references, 763 of 800 intervals cover the true fraction (764 before), and with one reference and a kappa up to 0.15, 3155 of 3200 (3154 before).
 The tables above for these samples are from before the fix.
+
+**When fractions are not extrapolated** ([issue #16](https://github.com/LifeWorks/RiffStorm/issues/16)). The estimated chance of a hit (`sensitivity`) shows whether the
+fraction can be estimated. In 6,937 simulated samples of the kinds above, estimates with a chance below 0.1 were up to about 1000 times too high. Above 0.1, the only ones more than
+10 times too high had a nearly identical reference, which is reported as `similar`. Below 0.1, `reads` therefore gives only `detected` and an
+upper limit. Checked with 7,280 new samples:
+
+| | Samples | Result |
+|---|---|---|
+| With an estimate | 6,513 | 7 are more than 10 times too high, all with a nearly identical reference; their intervals cover the true fraction |
+| With limits only | 670 | The true fraction is never above the upper limit, and once below `detected` |
+| Nothing found | 97 | All with a kappa of 0.3 |
+
+In the marine and mock samples, all remaining estimates are the same as before. In the tables above, estimates with a chance of a hit below
+10% are from before this change; such references now have only limits.
 
 Not tested: samples from soil, the gut or other complex environments, and mixtures of several strains of a species.
 

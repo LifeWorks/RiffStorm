@@ -120,7 +120,7 @@ def report_spike(bases, rows):
         befores, wanted, inside = [], [], []
         for r in group:
             s = source(bases[r["part"]], STRAINS[key[0]])
-            before = s["fraction"]["value"] if s["sensitivity"] > 0.5 else s["detected"]
+            before = s["fraction"]["value"] if s["fraction"] and s["sensitivity"] > 0.5 else s["detected"]
             expected = before * (1 - f) + f
             befores.append(before)
             wanted.append(expected)
@@ -144,12 +144,15 @@ def summary(result):
 def test_parts(pool):
     split(20, PART)
     results = list(pool.map(base, range(20)))
-    print("strain | mean, spread (2.5% to 97.5% of a normal) of 20 parts | mean width of the interval")
+    print("strain | parts with an estimate, of 20 | their mean, spread (2.5% to 97.5% of a normal) | mean width of the interval")
     for name, accession in STRAINS.items():
-        fractions = [source(r, accession)["fraction"] for r in results]
+        fractions = [f for r in results if (f := source(r, accession)["fraction"])]
+        if len(fractions) < 2:
+            print(f"{name:16} | {len(fractions)}")
+            continue
         values = np.array([f["value"] for f in fractions])
         width = np.mean([f["high"] - f["low"] for f in fractions])
-        print(f"{name:16} | {values.mean():.3%} {3.92 * values.std(ddof=1):.3%} | {width:.3%}")
+        print(f"{name:16} | {len(fractions)} | {values.mean():.3%} {3.92 * values.std(ddof=1):.3%} | {width:.3%}")
     return results
 
 
@@ -241,7 +244,7 @@ def test_ecotypes(pool):
     for name, accession in STRAINS.items():
         s = source(result, accession)
         mapped = sum(a == accession for _, a in best.values())
-        f = s["fraction"] or dict(value=0, low=0, high=0)
+        f = s["fraction"] or dict(value=0, low=s["detected"] if s["at_most"] else 0, high=s["at_most"] or 0)
         print(f"{name:16} | {s['detected']:.4%} {mapped / n:.4%} | {s['hits_reversed'] / n:.4%} | {f['value']:.3%} "
               f"({f['low']:.3%} to {f['high']:.3%}) {s['sensitivity'] or 0:.2f} {(s['kappa_ud'] or f)['value']:.3f} {s['reliable']}")
         s["minimap2"] = mapped

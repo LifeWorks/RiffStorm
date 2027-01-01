@@ -52,7 +52,7 @@ fits are repeated until they are stable.
 ## Output
 
 `reads.json` has, for each reference in `sources`: `hits`, `hits_reversed` (all hits of reversed reads), `hits_by_chance` (those that count, see above), `detected` (the fraction of reads
-with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model),
+with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model), `at_most` (upper limit if there is no `fraction`),
 `sensitivity`, `kappa_ud`, `kappa_cud`, `groups` (fraction and `kappa_ud` of one or two groups of relatives), `reliable`, `similar` (other references that cannot be told apart from this one), and the hits by number of matches. Kappa includes
 sequencing errors. With `--hits`, `read_hits.tsv` lists every hit; `start` is that of the leftmost
 mate, counted from 0, and can be negative at the end of a contig.
@@ -62,8 +62,10 @@ of the fraction at most twice the lower, and an interval of kappa no wider than 
 
 `fraction`, `sensitivity` and kappa are `null` if there is less than one hit more than by chance.
 
-**If `reliable` is false, use `detected` as a lower bound and ignore `fraction`,** which can then be anything up
-to 100%.
+With a `sensitivity` below 0.1, more than nine of ten reads would be missed, and almost any fraction fits. `fraction` and kappa are then
+`null`; the true fraction is between `detected` and `at_most`.
+
+**If `reliable` is false, use `detected` as a lower bound, and `fraction` only with its interval,** which can be very wide.
 
 ## Limits
 

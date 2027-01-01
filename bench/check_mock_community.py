@@ -179,7 +179,7 @@ def estimate(references, reads, out, threads):
 
 
 def report(name, s, pairs, expected, extra=""):
-    f = s["fraction"] or dict(value=0, low=0, high=0)
+    f = s["fraction"] or dict(value=0, low=s["detected"] if s["at_most"] else 0, high=s["at_most"] or 0)
     k = (s["kappa_ud"] or dict(value=0))["value"]
     ratio = f"{f['value'] / expected:.3f}" if expected else "-"
     inside = f["low"] <= expected <= f["high"]

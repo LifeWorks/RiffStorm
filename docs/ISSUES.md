@@ -24,6 +24,7 @@ fixes them.
 | [#13](https://github.com/LifeWorks/RiffStorm/issues/13) | Reads are split arbitrarily between nearly identical references | RiffStorm | Fixed: reported in `similar`; test `nearly_identical_references_are_not_told_apart`, measured in [VALIDATION.md](VALIDATION.md#nearly-identical-references) |
 | [#14](https://github.com/LifeWorks/RiffStorm/issues/14) | References without hits of their own get a large read fraction | RiffStorm | Fixed: they have no fraction; test `references_without_hits_of_their_own_have_no_fraction`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
 | [#15](https://github.com/LifeWorks/RiffStorm/issues/15) | Chance hits of reads from other references are subtracted from rare ones | RiffStorm | Fixed: chance hits are split between references like other hits, and do not count where another reference explains the read better; tests `chance_hits_of_reads_*`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
+| [#16](https://github.com/LifeWorks/RiffStorm/issues/16) | Extrapolated read fractions can be far too high when nearly all reads would be missed | RiffStorm | Fixed: with a chance of a hit below 0.1 only `detected` and an upper limit are given; test `fraction_is_not_extrapolated_if_nearly_all_reads_are_missed`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
 
 ## Bugs of the original fixed before issues were used
 

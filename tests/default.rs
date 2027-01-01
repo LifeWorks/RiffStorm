@@ -1066,6 +1066,26 @@ mod reads {
     }
 
     #[test]
+    fn fraction_is_not_extrapolated_if_nearly_all_reads_are_missed() {
+        // Half of the reads come from a relative that is so distant that few of them have a hit.
+        let genome = random(300_000, 50);
+        let [a, b] = pairs(&diverge(&genome, 51, 0.3), 20, "r");
+        let [c, d] = pairs(&random(300_000, 53), 20, "o");
+        let files = [a + &c, b + &d];
+        let references = [reference("g", &genome)];
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &OPTIONS).unwrap();
+        let source = &sample.sources[0];
+        assert!(source.hits > 10.0, "{source:?}");
+        assert!(source.sensitivity.unwrap() < 0.1, "{source:?}");
+        assert!(source.fraction.is_none(), "{source:?}");
+        assert!(source.fraction_beta.is_none() && source.fraction_gamma.is_none());
+        assert!(source.kappa_ud.is_none() && source.kappa_cud.is_none());
+        assert!(source.groups.is_empty() && !source.reliable);
+        assert!(source.at_most.unwrap() >= 0.5, "{source:?}");
+        assert!(source.detected > 0.0 && source.detected < 0.05);
+    }
+
+    #[test]
     fn chance_hits_of_reads_from_elsewhere_are_subtracted() {
         // The same with reads that no reference explains.
         let [a, b] = pairs(&random(3_000_000, 43), 300, "a");

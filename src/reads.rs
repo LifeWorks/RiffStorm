@@ -27,6 +27,8 @@ const REPLICATES: usize = 200;
 const BATCH: usize = 1 << 16;
 /// With a lower chance of a hit, the fraction depends too much on the model for the reads without one.
 const MIN_SENSITIVITY: f64 = 0.7;
+/// With a chance of a hit below this, almost any fraction fits, and only an upper limit is given.
+const MIN_EXTRAPOLATED: f64 = 0.1;
 /// How much more likely a genome is as the source of a read for each cloud that it matches better.
 const PREFERENCE: f64 = 2.0;
 /// Largest typical kappa of either of two groups.
@@ -440,8 +442,11 @@ pub struct Source {
     /// Fraction of the fragments with a hit, less those by chance: what was found without extrapolation.
     pub detected: f64,
     /// Fraction of the fragments that come from genomes like this one, corrected for fragments
-    /// without a hit and for hits by chance. Absent with less than one hit more than by chance.
+    /// without a hit and for hits by chance. Absent with less than one hit more than by chance, and if
+    /// nearly all such fragments would be missed: see `at_most`.
     pub fraction: Option<Estimate>,
+    /// Upper limit of the fraction if `sensitivity` is too low to estimate it. `detected` is the lower one.
+    pub at_most: Option<f64>,
     /// The same with only one model of how divergence varies between reads: a beta distribution of
     /// the match rate, or a gamma distribution of the substitution rate. `fraction` is that of the
     /// model that fits better, with an interval that covers both.
@@ -1345,8 +1350,6 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                     f.low = 0.0;
                 }
             }
-            let kappa = |i: usize| both(i).filter(|_| found);
-            let kappa_ud = kappa(1);
             let hits: f64 = best.split[r].values().sum();
             let hits_by_chance = best.by_chance[r];
             let sensitivity = |f: Estimate| {
@@ -1354,6 +1357,11 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 ((hits - by_chance) / fragments / f.value).clamp(0.0, 1.0)
             };
             let sensitivity = fraction.filter(|f| f.value > 0.0).map(sensitivity);
+            let extrapolated = found && sensitivity.is_none_or(|s| s >= MIN_EXTRAPOLATED);
+            let at_most = fraction.filter(|_| found && !extrapolated).map(|f| f.high);
+            let fraction = fraction.filter(|_| at_most.is_none());
+            let kappa = |i: usize| both(i).filter(|_| extrapolated);
+            let kappa_ud = kappa(1);
             let reliable = fraction.zip(kappa_ud).is_some_and(|(f, kappa)| {
                 hits - hits_by_chance >= 50.0
                     && f.high <= 2.0 * f.low
@@ -1368,11 +1376,12 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 detected: ((hits - hits_by_chance) / fragments).max(0.0),
                 sensitivity,
                 fraction,
-                fraction_beta: beta.estimates[r].map(|e| e[0]).filter(|_| found),
-                fraction_gamma: gamma.estimates[r].map(|e| e[0]).filter(|_| found),
+                at_most,
+                fraction_beta: beta.estimates[r].map(|e| e[0]).filter(|_| extrapolated),
+                fraction_gamma: gamma.estimates[r].map(|e| e[0]).filter(|_| extrapolated),
                 kappa_ud,
                 kappa_cud: kappa(2),
-                groups: if found {
+                groups: if extrapolated {
                     best.groups[r].clone()
                 } else {
                     vec![]
