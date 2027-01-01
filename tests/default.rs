@@ -909,6 +909,53 @@ mod reads {
         assert_eq!(sample.sources[1].detected, 0.0);
     }
 
+    /// A copy in which each base changes with the given chance.
+    fn diverge(seq: &str, seed: u64, rate: f64) -> String {
+        let (dice, bases) = (random(12 * seq.len(), seed), random(seq.len(), seed + 1));
+        let number = |i: usize| {
+            let digits = dice.as_bytes()[12 * i..12 * i + 12].iter();
+            let value = digits.fold(0, |n, &b| {
+                4 * n + b"ACGT".iter().position(|c| *c == b).unwrap()
+            });
+            value as f64 / f64::from(1 << 24)
+        };
+        // A quarter of the new bases equals the old.
+        let change = |(i, (old, new))| match number(i) * 0.75 < rate {
+            true => new,
+            false => old,
+        };
+        seq.chars()
+            .zip(bases.chars())
+            .enumerate()
+            .map(change)
+            .collect()
+    }
+
+    #[test]
+    fn close_and_distant_relatives() {
+        let genome = random(400_000, 18);
+        let close = pairs(&diverge(&genome, 19, 0.01), 40, "c");
+        let distant = pairs(&diverge(&genome, 21, 0.1), 40, "d");
+        let other = pairs(&random(3_200_000, 23), 40, "o");
+        let files = [0, 1].map(|i| [&close[i][..], &distant[i], &other[i]].concat());
+        let references = [reference("g", &genome)];
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &OPTIONS).unwrap();
+        let source = &sample.sources[0];
+        let fraction = source.fraction.unwrap();
+        assert!((fraction.value - 0.2).abs() < 0.01, "{source:?}");
+        assert!(fraction.low <= 0.2 && 0.2 <= fraction.high, "{source:?}");
+        assert_eq!(source.groups.len(), 2, "{source:?}");
+        for (group, kappa) in source.groups.iter().zip([0.01, 0.1]) {
+            assert!((group.fraction - 0.1).abs() < 0.015, "{source:?}");
+            assert!((group.kappa_ud - kappa).abs() < 0.015, "{source:?}");
+        }
+
+        // One group stays one.
+        let files = [0, 1].map(|i| [&distant[i][..], &other[i]].concat());
+        let (sample, _) = run(&references, &[&files[0], &files[1]], &OPTIONS).unwrap();
+        assert_eq!(sample.sources[0].groups.len(), 1, "{:?}", sample.sources[0]);
+    }
+
     #[test]
     fn unknown_bases_are_not_divergence() {
         let genome = random(200_000, 17);

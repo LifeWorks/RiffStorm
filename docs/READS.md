@@ -30,11 +30,17 @@ number of matches of a read is modelled as a mixture:
 - reads from a genome like the reference match each cloud with a chance that differs between reads,
   because some regions are more diverged than others.
 
+A sample can hold both close and distant relatives of a reference. Two groups with different divergence are
+fitted if this raises the log-likelihood by at least 10 and by more than two standard deviations of the sum over pieces
+of 20 kb of the references. With one to two standard deviations the result is that of one group, but the interval
+covers that with two as well. The typical kappa of each of two groups is at most 0.2, because more diverged reads leave too few
+hits to count them.
+
 The fit gives the fraction, the divergence, and the chance of a hit (`sensitivity`). It is made with two
 models of how divergence varies: a beta distribution of the match rate, and a gamma distribution of the
 substitution rate. The result is that of the model that fits better.
 
-The 95% interval covers the intervals of both models. Each comes from 200 replicates, in which pieces of
+The 95% interval covers the intervals of both models of divergence. Each comes from 200 replicates, in which pieces of
 20 kb of the references, hits by chance, and reads without a hit are resampled.
 
 A read with hits in several references is split between them. The shares depend on the fraction of each
@@ -45,7 +51,7 @@ fits are repeated until they are stable.
 
 `reads.json` has, for each reference in `sources`: `hits`, `hits_reversed`, `detected` (the fraction of reads
 with a hit, less those by chance, not extrapolated), `fraction` (extrapolated, also by model),
-`sensitivity`, `kappa_ud`, `kappa_cud`, `reliable`, and the hits by number of matches. Kappa includes
+`sensitivity`, `kappa_ud`, `kappa_cud`, `groups` (fraction and `kappa_ud` of one or two groups of relatives), `reliable`, and the hits by number of matches. Kappa includes
 sequencing errors. With `--hits`, `read_hits.tsv` lists every hit; `start` is that of the leftmost
 mate, counted from 0, and can be negative at the end of a contig.
 
@@ -64,8 +70,9 @@ to 100%.
   bases, that is a kappa of about 0.15.
 - Near that limit, and with several related references, the intervals are too narrow
   ([issue #9](https://github.com/LifeWorks/RiffStorm/issues/9)).
-- If a sample has both close and distant relatives of a reference, the estimate can be wrong by 7% or more even if
-  it is `reliable` ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)). Give genomes close to each group.
+- Two groups of relatives of similar divergence cannot be told apart. In simulations at a kappa of 0.05 and 0.13 the
+  estimate was about 4% too low, and some `reliable` intervals missed the truth. More than two groups are not modelled.
+  Give genomes close to each group.
 - Fractions are of reads, not of cells: larger genomes give more reads.
 - Parts of the genome that the reference lacks are not counted.
 - Unknown bases (`N`) are ignored. Reads are not trimmed or filtered, and duplicates are counted.

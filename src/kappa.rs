@@ -148,13 +148,13 @@ impl Model<'_> {
 }
 
 /// Nelder-Mead, until the costs of the simplex are within `tolerance`.
-pub(crate) fn minimize(
-    cost: impl Fn(&Point) -> f64,
-    start: Point,
+pub(crate) fn minimize<const N: usize>(
+    cost: impl Fn(&[f64; N]) -> f64,
+    start: [f64; N],
     step: f64,
     tolerance: f64,
-) -> Point {
-    let mut simplex: Vec<(f64, Point)> = (0..4)
+) -> [f64; N] {
+    let mut simplex: Vec<(f64, [f64; N])> = (0..=N)
         .map(|i| {
             let mut p = start;
             if i > 0 {
@@ -163,16 +163,16 @@ pub(crate) fn minimize(
             (cost(&p), p)
         })
         .collect();
-    for _ in 0..400 {
+    for _ in 0..400 * N / 3 {
         simplex.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if simplex[3].0 - simplex[0].0 < tolerance {
+        if simplex[N].0 - simplex[0].0 < tolerance {
             break;
         }
         let along = |t: f64| {
-            let mut p = [0.0; 3];
+            let mut p = [0.0; N];
             for (d, x) in p.iter_mut().enumerate() {
-                let centre = simplex[..3].iter().map(|s| s.1[d]).sum::<f64>() / 3.0;
-                *x = centre + t * (simplex[3].1[d] - centre);
+                let centre = simplex[..N].iter().map(|s| s.1[d]).sum::<f64>() / N as f64;
+                *x = centre + t * (simplex[N].1[d] - centre);
             }
             (cost(&p), p)
         };
@@ -184,15 +184,15 @@ pub(crate) fn minimize(
             } else {
                 reflected
             }
-        } else if reflected.0 < simplex[2].0 {
+        } else if reflected.0 < simplex[N - 1].0 {
             reflected
-        } else if reflected.0 < simplex[3].0 {
+        } else if reflected.0 < simplex[N].0 {
             along(-0.5)
         } else {
             along(0.5)
         };
-        if next.0 < simplex[3].0 {
-            simplex[3] = next;
+        if next.0 < simplex[N].0 {
+            simplex[N] = next;
         } else {
             let best = simplex[0].1;
             for s in &mut simplex[1..] {

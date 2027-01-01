@@ -19,7 +19,7 @@ fixes them.
 | [#8](https://github.com/LifeWorks/RiffStorm/issues/8) | E-values of hits are too optimistic with expanded clouds | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#expanded-clouds). Blocks are not affected |
 | [#9](https://github.com/LifeWorks/RiffStorm/issues/9) | Intervals of read fractions are too narrow for diverged reads and several references | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#reads-of-a-sample) |
 | [#10](https://github.com/LifeWorks/RiffStorm/issues/10) | Unknown bases in reads are counted as divergence | RiffStorm | Fixed; test `unknown_bases_are_not_divergence` |
-| [#11](https://github.com/LifeWorks/RiffStorm/issues/11) | Read fractions are wrong for a mixture of close and distant relatives | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#reads-of-a-real-sample) |
+| [#11](https://github.com/LifeWorks/RiffStorm/issues/11) | Read fractions are wrong for a mixture of close and distant relatives | RiffStorm | Fixed with a second group of relatives; test `close_and_distant_relatives`, measured in [VALIDATION.md](VALIDATION.md#close-and-distant-relatives-together) |
 
 ## Bugs of the original fixed before issues were used
 

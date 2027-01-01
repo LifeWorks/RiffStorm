@@ -8,7 +8,9 @@ A sample holds 150-base pairs from a diverged copy of a real genome at a known f
 from other sequence: a random genome of the same composition ("random"), or real genomes of other
 clades, which have some true homology to the reference ("real"). With "listed", these are the same, but
 also given as references, so that reads are assigned to the best one. "single" is "random" without the
-second mates. Reads have 0.5% errors.
+second mates. "mixed" is "random" with another 10% of pairs from a second, independent copy of the
+reference at a kappa of 0.13; the estimate should be the sum of both. In "beyond" that kappa is 0.25, and
+most of these pairs cannot be found; the estimate should be between the first alone and the sum. Reads have 0.5% errors.
 """
 import json
 import os
@@ -30,6 +32,7 @@ OPTIONS = sys.argv[8:]
 READ, ERROR = 150, 0.005
 FRACTIONS = (0.001, 0.01, 0.1, 0.5)
 KAPPAS = (0.02, 0.05, 0.1, 0.15, 0.2, 0.3)
+FAR, FAR_FRACTION = {"mixed": 0.13, "beyond": 0.25}, 0.1
 COMPLEMENT = np.array([3, 2, 1, 0], np.uint8)
 
 
@@ -64,15 +67,22 @@ def one(case):
     source, truth = simulate.diverge(rng, seq, kappa, variation=variation, indels=0.05)
     own = int(rng.binomial(PAIRS, fraction))
     listed = []
-    if background in ("random", "single"):
+    far = int(rng.binomial(PAIRS - own, FAR_FRACTION / (1 - fraction))) if background in FAR else 0
+    if background in ("random", "single", *FAR):
         other = rng.choice(4, 2_000_000, p=np.bincount(seq, minlength=4) / len(seq)).astype(np.uint8)
         others = [other]
     else:
         chosen = [files[i] for i in rng.choice(len(files), 5, replace=False) if files[i] != reference]
         others = [simulate.read(f) for f in chosen]
         listed = chosen if background == "listed" else []
-    counts = rng.multinomial(PAIRS - own, [1 / len(others)] * len(others))
+    counts = rng.multinomial(PAIRS - own - far, [1 / len(others)] * len(others))
     parts = [pairs(rng, source, own)] + [pairs(rng, g, n) for g, n in zip(others, counts)]
+    kappas = [truth[0]]
+    if far:
+        second, more = simulate.diverge(rng, seq, FAR[background], variation=variation, indels=0.05)
+        parts.append(pairs(rng, second, far))
+        kappas.append(more[0])
+    changed = np.average([1 - (1 - t) * (1 - 0.05 * t) * (1 - ERROR) for t in kappas], weights=[own, far][:len(kappas)])
     order = rng.permutation(PAIRS)
     out = f"{WORK}/{number}_{repeat}"
     os.makedirs(out)
@@ -85,13 +95,14 @@ def one(case):
     subprocess.run(["rm", "-r", out], check=True)
     keep = ("hits", "hits_reversed", "fraction", "fraction_beta", "fraction_gamma", "sensitivity", "kappa_ud", "reliable")
     return dict(kappa=kappa, variation=variation, fraction=fraction, background=background,
-                repeat=repeat, reference=reference.stem, true_fraction=own / PAIRS,
-                true_kappa=1 - (1 - truth[0]) * (1 - 0.05 * truth[0]) * (1 - ERROR), **{"estimate_" + k: result[k] for k in keep})
+                repeat=repeat, reference=reference.stem, true_fraction=(own + far) / PAIRS,
+                true_kappa=changed, **{"estimate_" + k: result[k] for k in keep})
 
 
 def main():
     conditions = [(k, v, f, "random") for k in KAPPAS for v in (0.0, 0.5) for f in FRACTIONS]
     conditions += [(k, 0.5, f, b) for b in ("real", "listed", "single") for k in (0.05, 0.15) for f in FRACTIONS]
+    conditions += [(k, 0.5, f, b) for b in FAR for k in (0.0, 0.02, 0.05, 0.1) for f in (0.001, 0.01, 0.1, 0.5)]
     conditions = [c for c in conditions if ONLY in (None, c[3])]
     cases = [(n, *c, r) for n, c in enumerate(conditions) for r in REPEATS]
     with ProcessPoolExecutor(len(os.sched_getaffinity(0))) as pool:
@@ -109,7 +120,8 @@ def main():
         for name in ("estimate_fraction", "estimate_fraction_beta", "estimate_fraction_gamma"):
             ratios.append(np.median([r[name]["value"] / max(r["true_fraction"], 1e-9) for r in found]))
             # The fraction itself, not the number drawn, is what an interval should cover.
-            inside.append([bool(r[name]) and r[name]["low"] <= f <= r[name]["high"] for r in rows])
+            total = f + (FAR_FRACTION if b in FAR else 0)
+            inside.append([bool(r[name]) and r[name]["low"] <= total and (f if b == "beyond" else total) <= r[name]["high"] for r in rows])
         reliable = np.array([r["estimate_reliable"] for r in rows])
         covered = f"{np.mean(np.array(inside[0])[reliable]):5.0%}" if reliable.any() else "    -"
         kappa = np.median([r["estimate_kappa_ud"]["value"] - r["true_kappa"] for r in found])

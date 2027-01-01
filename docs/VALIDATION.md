@@ -468,6 +468,34 @@ The same background, but only one reference.
 | 0.05 | yes | 568 (0%) | 56 (0%) | 5.07 (4%) | 1.49 (14%) | 92% | 83% |
 | 0.15 | yes | 601 (0%) | 55 (0%) | 5.99 (4%) | 1.47 (24%) | 78% | 61% |
 
+### Close and distant relatives together
+
+Another 10% of the pairs come from a second copy of the same reference, diverged independently at a kappa of 0.13. The
+estimate should be the sum of both groups. 40 repeats of 200,000 pairs; "was" is the version with only one group of
+relatives, on the same samples ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)).
+
+| Kappa of the close group | 0.1% of reads | 1% of reads | 10% of reads | 50% of reads |
+|---|---|---|---|---|
+| 0 | 1.00 (95%); was 1.21 (60%) | 0.96 (98%); was 9.09 (0%) | 0.97 (88%); was 1.55 (10%) | 0.99 (95%); was 0.95 (5%) |
+| 0.02 | 1.06 (100%); was 1.05 (95%) | 1.09 (98%); was 1.33 (22%) | 1.03 (95%); was 0.90 (8%) | 1.01 (98%); was 0.95 (2%) |
+| 0.05 | 0.99 (98%); was 0.99 (92%) | 1.00 (98%); was 1.00 (95%) | 0.96 (95%); was 0.92 (10%) | 0.96 (70%); was 0.96 (5%) |
+| 0.1 | 0.97 (95%); was 0.97 (92%) | 0.97 (98%); was 0.97 (88%) | 0.97 (98%); was 0.97 (88%) | 0.98 (98%); was 0.97 (85%) |
+
+- Over all conditions, 94% of the intervals cover the truth (47% before), and 91% of those of `reliable` estimates (41%
+  before).
+- The weakest case is a kappa of 0.05 with 50% of the reads: 4% too low, and covered in 70%. The groups are then too alike
+  to tell them apart, and the fit with one group is slightly wrong.
+- If the distant group has a kappa of 0.25, most of its reads cannot be found. `reliable` is then true in 17% of 640
+  samples (42% before). All these intervals overlap the range from the close group alone to the sum of both, a weak
+  criterion. The estimate itself can be more than 10% below the sum.
+
+The limit for the kappa of each group, 0.2, was added after a first round, in which the second group was sometimes fitted
+to reads that leave no hits. The numbers here are from new random samples.
+
+The other tables in this section were measured before the second group was added. Repeated with 40 new samples per
+condition, for a kappa up to 0.15, the intervals cover the truth in 95.5% with unrelated background, 95.0% for single reads,
+and 88.7% if the related genomes are references too.
+
 ### What the results show
 
 - Up to a kappa of 0.1, the median estimate is within 2% of the truth with unrelated background.
@@ -495,24 +523,31 @@ The first look at the reads showed a defect, which is fixed: unknown bases (`N`)
 ### Known additions
 
 Simulated pairs from a diverged genome were added to 20 disjoint parts of 200,000 pairs, with six references, one for
-each ecotype. The expected value is what the part had before plus the addition. Before means the estimate if it is
-`reliable` (MIT9312) and otherwise the fraction `detected` (the other two). The table shows the median of the estimate
+each ecotype. The expected value is what the part had before plus the addition. Before means the estimate if most of its
+reads have a hit (MIT9312) and otherwise the fraction `detected` (the other two). The table shows the median of the estimate
 divided by the expected value and, in brackets, how often the interval covers the expected value.
 
 | Added genome | In the sample before | Added | Kappa 0.02 | Kappa 0.05 | Kappa 0.1 | Kappa 0.15 |
 |---|---|---|---|---|---|---|
-| SS120 (LLII) | 0.006% | 1% | 1.00 (100%) | 1.01 (100%) | 1.01 (100%) | 1.01 (75%) |
-| SS120 (LLII) | 0.006% | 10% | 1.00 (100%) | 1.00 (100%) | 1.01 (95%) | 1.00 (90%) |
-| MED4 (HLI) | 0.25% | 1% | 1.03 (100%) | 1.10 (10%) | 1.62 (0%), not reliable | 4.13 (0%), not reliable |
-| MED4 (HLI) | 0.25% | 10% | 0.99 (100%) | 1.01 (75%) | 1.04 (90%) | 1.11 (90%), not reliable |
-| MIT9312 (HLII) | 11.6% | 1% | **1.19 (0%)**, not reliable | 1.01 (100%) | 1.00 (100%) | 0.99 (100%) |
-| MIT9312 (HLII) | 11.6% | 10% | **0.93 (0%)** | **0.93 (0%)** | 1.00 (100%) | 0.97 (100%) |
+| SS120 (LLII) | 0.006% | 1% | 1.00 (100%) | 1.01 (100%) | 1.02 (100%) | 1.01 (85%), not reliable |
+| SS120 (LLII) | 0.006% | 10% | 1.00 (100%) | 1.00 (100%) | 1.01 (100%) | 1.00 (95%), not reliable |
+| MED4 (HLI) | 0.25% | 1% | 1.41 (0%) | 1.44 (0%), not reliable | 1.62 (0%), not reliable | 4.13 (0%), not reliable |
+| MED4 (HLI) | 0.25% | 10% | 1.06 (0%), not reliable | 1.01 (65%) | 1.04 (90%) | 1.11 (100%), not reliable |
+| MIT9312 (HLII) | 11.7% | 1% | 0.99 (95%) | 1.00 (100%) | 1.00 (100%), not reliable | 0.99 (100%) |
+| MIT9312 (HLII) | 11.7% | 10% | 1.01 (100%) | 0.99 (100%) | 1.00 (100%) | 0.97 (100%), not reliable |
+
+"Not reliable" means in more than half of the parts.
 
 - A genome that is nearly absent from the sample is found at the right fraction, up to a kappa of 0.1 with
   good intervals.
-- If the sample already has more distant relatives of the reference, the reads of both groups do not fit one
-  distribution, and the estimate can be wrong although it is marked `reliable` ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)).
-- For MED4 the expected value is itself too low, because the fraction `detected` misses diverged relatives.
+- With only one group of relatives, close relatives of MIT9312 added to its distant ones were estimated 7% too low
+  without any interval covering the expected value, although `reliable` was true
+  ([issue #11](https://github.com/LifeWorks/RiffStorm/issues/11)). With two groups this is fixed.
+- The price is that `reliable` is true less often. Of the 20 parts without additions, it was true for MIT9312 in
+  all before, and now in 8. In the others a second group is possible but not clear, and the upper end of the interval rises
+  from about 13% to between 14% and 29%. The value changes little: 11.7% instead of 11.6%.
+- For MED4 the expected value is itself too low, because the fraction `detected` misses diverged relatives. The estimates are
+  0.5 to 0.8 percentage points above it, and may or may not be right. At a kappa of 0.02 and 1% added, they are marked `reliable`.
 
 ### Comparison with minimap2
 
@@ -531,7 +566,8 @@ not checked further; the number expected by chance comes from reversed reads and
 ### Repeated estimates
 
 The estimates for MIT9312 in 20 disjoint parts of 200,000 pairs spread over 0.48 percentage points (95% range) around
-11.6%. The mean interval is 2.4 points wide. Intervals are thus wider than the sampling error, as they also include
+11.6%. The mean interval is 2.4 points wide. This was measured before the second group of relatives was added; now it
+is wider in the parts where a second group is possible. Intervals are thus wider than the sampling error, as they also include
 the uneven coverage of the genome and the choice of the model.
 
 ### Choice of references
@@ -541,8 +577,8 @@ One million pairs.
 | References | Pairs with a hit | Reliable estimates |
 |---|---|---|
 | MIT9312 | 8.7% | 11.8% (10.9% to 13.3%) |
-| One for each of six ecotypes | 8.9% | MIT9312 11.7% (10.8% to 13.1%) |
-| These and four more HLII genomes | 10.9% | AS9601 4.6%, MIT9301 3.7%, MIT9202 1.3%, MIT9215 1.3%; MIT9312 found in 1.1%, not reliable |
+| One for each of six ecotypes | 8.9% | None; MIT9312 is 11.7% (10.8% to 22.6%) |
+| These and four more HLII genomes | 10.9% | AS9601 4.8%, MIT9301 4.1%; MIT9312, MIT9215 and MIT9202 found in 1.0% to 1.1% each, not reliable |
 
 Most hits are to HLII genomes, which are known to dominate warm surface water. For the other ecotypes less
 than 0.3% of the pairs are found, and the extrapolated `fraction` is meaningless: up to 67% for one reference, and 136% for all

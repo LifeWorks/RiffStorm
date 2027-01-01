@@ -29,6 +29,14 @@ const BATCH: usize = 1 << 16;
 const MIN_SENSITIVITY: f64 = 0.7;
 /// How much more likely a genome is as the source of a read for each cloud that it matches better.
 const PREFERENCE: f64 = 2.0;
+/// Largest typical kappa of either of two groups.
+const REACH: f64 = 0.2;
+/// A second group of relatives must raise the log-likelihood by this much,
+const MIN_GAIN: f64 = 10.0;
+/// and by this many standard deviations of the sum over segments.
+const CLEAR: f64 = 2.0;
+/// With fewer, but at least this many, the interval covers the models with one and with two groups.
+const POSSIBLE: f64 = 1.0;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -334,6 +342,13 @@ impl Tally {
     }
 }
 
+/// A group of relatives of a reference.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Relatives {
+    pub fraction: f64,
+    pub kappa_ud: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     pub reference: String,
@@ -356,6 +371,8 @@ pub struct Source {
     /// Mean divergence of these fragments, including sequencing errors.
     pub kappa_ud: Option<Estimate>,
     pub kappa_cud: Option<Estimate>,
+    /// Groups of relatives of different divergence, closest first: two if the matches clearly show them.
+    pub groups: Vec<Relatives>,
     /// False if there are too few hits, or if they are too diverged to extrapolate to the rest.
     pub reliable: bool,
     /// Hits by number of matching clouds.
@@ -512,7 +529,6 @@ const MAX_MEAN: f64 = 12.0;
 
 /// Weights of the points of the grid.
 fn weights(point: &Point) -> Vec<f64> {
-    let sigmoid = |x: f64| 1.0 / (1.0 + (-x).exp());
     let mean = MAX_MEAN * sigmoid(point[1]);
     let shape = MAX_SHAPE * sigmoid(-point[2]);
     let logs: Vec<f64> = grid().map(|x| shape * (x - x.exp() / mean)).collect();
@@ -546,10 +562,20 @@ impl Binomials {
     }
 }
 
-/// The parameters of one reference.
+/// Parameters of one reference: those of a single group of relatives, then level and spread of a second
+/// group, and its share of the reads.
+type Params = [f64; 6];
+
+fn sigmoid(x: f64) -> f64 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+/// The model of one reference.
 #[derive(Clone, Copy)]
 struct Fit {
-    point: Point,
+    params: Params,
+    /// Whether there are two groups of relatives with different divergence.
+    two: bool,
     fraction: f64,
     log_likelihood: f64,
 }
@@ -573,8 +599,36 @@ struct Sampled<'a> {
 }
 
 impl Sampled<'_> {
+    /// The share and the `Point` of each group. Two groups are both kept within `REACH`: more diverged
+    /// reads leave so few hits that any number of them fits.
+    fn groups_of(&self, p: &Params, two: bool) -> impl Iterator<Item = (f64, Point)> {
+        let furthest = self.level((1.0 - REACH).powi(self.k as i32));
+        let near = |level: f64| match self.shape {
+            _ if !two => level,
+            Shape::Beta => level.max(furthest),
+            Shape::Gamma => level.min(furthest),
+        };
+        let second = if two { sigmoid(p[5]) } else { 0.0 };
+        [
+            (1.0 - second, [p[0], near(p[1]), p[2]]),
+            (second, [p[0], near(p[3]), p[4]]),
+        ]
+        .into_iter()
+        .take(if two { 2 } else { 1 })
+    }
+
     /// Chance of each number of matches in a read from the genome that covers `n` clouds.
-    fn chances(&self, point: &Point, n: usize) -> Vec<f64> {
+    fn chances(&self, params: &Params, two: bool, n: usize) -> Vec<f64> {
+        let mut out = vec![0.0; n + 1];
+        for (share, point) in self.groups_of(params, two) {
+            for (sum, p) in out.iter_mut().zip(self.group_chances(&point, n)) {
+                *sum += share * p;
+            }
+        }
+        out
+    }
+
+    fn group_chances(&self, point: &Point, n: usize) -> Vec<f64> {
         match self.shape {
             Shape::Beta => {
                 let (_, a, b) = natural(point);
@@ -598,29 +652,64 @@ impl Sampled<'_> {
         }
     }
 
-    fn log_likelihood(&self, r: usize, groups: &[Group], point: &Point) -> f64 {
-        let absent = natural(point).0;
+    /// Logarithm of the chance of each number of matches in any read that covers `n` clouds; 0 stands
+    /// for no hit.
+    fn logs(&self, r: usize, params: &Params, two: bool, n: usize) -> Vec<f64> {
+        let absent = natural(&[params[0], params[1], params[2]]).0;
         let random = &self.random[r];
         let random_total: f64 = random.iter().sum();
-        let mut sum = 0.0;
-        for g in groups {
-            let chances = self.chances(point, g.clouds);
-            let missed: f64 = chances.iter().take(self.min_matches).sum();
-            for &(m, count) in &g.counts {
+        let chances = self.chances(params, two, n);
+        let missed: f64 = chances.iter().take(self.min_matches).sum();
+        (0..=n)
+            .map(|m| {
                 let likelihood = if m == 0 {
                     absent * (1.0 - random_total).max(0.0) + (1.0 - absent) * missed
                 } else {
                     let random = random.get(m).copied().unwrap_or(0.0);
                     absent * random + (1.0 - absent) * chances[m]
                 };
-                sum += count * likelihood.max(1e-300).ln();
+                likelihood.max(1e-300).ln()
+            })
+            .collect()
+    }
+
+    fn log_likelihood(&self, r: usize, groups: &[Group], params: &Params, two: bool) -> f64 {
+        let mut sum = 0.0;
+        for g in groups {
+            let logs = self.logs(r, params, two, g.clouds);
+            for &(m, count) in &g.counts {
+                sum += count * logs[m];
             }
         }
         sum
     }
 
     /// Fraction, and the two kappas.
-    fn values(&self, point: &Point) -> [f64; 3] {
+    fn values(&self, params: &Params, two: bool) -> [f64; 3] {
+        let mut out = [0.0; 3];
+        for (share, point) in self.groups_of(params, two) {
+            let [fraction, ud, cud] = self.group_values(&point);
+            out = [fraction, out[1] + share * ud, out[2] + share * cud];
+        }
+        out
+    }
+
+    fn groups(&self, fit: &Fit) -> Vec<Relatives> {
+        let mut out: Vec<Relatives> = self
+            .groups_of(&fit.params, fit.two)
+            .map(|(share, point)| {
+                let [fraction, kappa_ud, _] = self.group_values(&point);
+                Relatives {
+                    fraction: share * fraction,
+                    kappa_ud,
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| a.kappa_ud.total_cmp(&b.kappa_ud));
+        out
+    }
+
+    fn group_values(&self, point: &Point) -> [f64; 3] {
         match self.shape {
             Shape::Beta => {
                 let q = quantities(point, 0.0, self.k);
@@ -667,7 +756,7 @@ impl Sampled<'_> {
     fn all_chances(&self, fits: &[Option<Fit>]) -> Vec<Vec<Vec<f64>>> {
         let of = |f: &Fit| {
             (0..self.binomials.0.len())
-                .map(|n| self.chances(&f.point, n))
+                .map(|n| self.chances(&f.params, f.two, n))
                 .collect()
         };
         fits.iter().map(|f| f.as_ref().map_or(vec![], of)).collect()
@@ -745,42 +834,143 @@ impl Sampled<'_> {
         if hits <= 0.0 {
             return None;
         }
-        // Weak pull towards the middle keeps parameters without information finite.
-        let cost = |p: &Point| {
-            let far: f64 = p.iter().map(|x| (x / 14.0).powi(2)).sum();
-            0.01 * far - self.log_likelihood(r, groups, p)
-        };
-        let point = match start {
-            Some(f) => minimize(cost, f.point, 0.2, if rough { 1e-3 } else { 1e-7 }),
-            None => {
-                let (mut matched, mut clouds) = (0.0, 0.0);
-                for g in groups {
-                    for &(m, count) in g.counts.iter().filter(|c| c.0 > 0) {
-                        matched += m as f64 * count;
-                        clouds += g.clouds as f64 * count;
+        let tolerance = if rough { 1e-3 } else { 1e-7 };
+        let (params, two) = match start {
+            Some(f) if f.two => {
+                let cost = |p: &Params| self.cost(r, groups, p, true);
+                (minimize(cost, f.params, 0.2, tolerance), true)
+            }
+            _ => {
+                let widen = |p: &Point| [p[0], p[1], p[2], 0.0, 0.0, 0.0];
+                let cost = |p: &Point| self.cost(r, groups, &widen(p), false);
+                let point = match start {
+                    Some(f) => {
+                        let p = f.params;
+                        minimize(cost, [p[0], p[1], p[2]], 0.2, tolerance)
                     }
-                }
-                let absent = (1.0 - hits / self.fragments).clamp(1e-6, 1.0 - 1e-6);
-                let rate = (matched / clouds).clamp(0.001, 0.999);
-                // Hits with few matches may be typical or the upper tail: start from both.
-                [rate, rate * 0.5]
-                    .map(|rate| {
-                        let level = match self.shape {
-                            Shape::Beta => logit(rate),
-                            Shape::Gamma => logit(-rate.ln() / MAX_MEAN),
-                        };
-                        minimize(cost, [logit(absent), level, -3.0], 1.0, 1e-7)
-                    })
-                    .into_iter()
-                    .min_by(|a, b| cost(a).total_cmp(&cost(b)))?
+                    None => {
+                        let absent = (1.0 - hits / self.fragments).clamp(1e-6, 1.0 - 1e-6);
+                        let rate = match_rate(groups);
+                        // Hits with few matches may be typical or the upper tail: start from both.
+                        [rate, rate * 0.5]
+                            .map(|rate| {
+                                let start = [logit(absent), self.level(rate), -3.0];
+                                minimize(cost, start, 1.0, 1e-7)
+                            })
+                            .into_iter()
+                            .min_by(|a, b| cost(a).total_cmp(&cost(b)))?
+                    }
+                };
+                (widen(&point), false)
             }
         };
-        Some(Fit {
-            point,
-            fraction: self.values(&point)[0],
-            log_likelihood: self.log_likelihood(r, groups, &point),
-        })
+        Some(self.finish(r, groups, params, two))
     }
+
+    fn finish(&self, r: usize, groups: &[Group], params: Params, two: bool) -> Fit {
+        Fit {
+            params,
+            two,
+            fraction: self.values(&params, two)[0],
+            log_likelihood: self.log_likelihood(r, groups, &params, two),
+        }
+    }
+
+    /// Parameter for a mean match rate.
+    fn level(&self, rate: f64) -> f64 {
+        match self.shape {
+            Shape::Beta => logit(rate),
+            Shape::Gamma => logit(-rate.ln() / MAX_MEAN),
+        }
+    }
+
+    fn cost(&self, r: usize, groups: &[Group], p: &Params, two: bool) -> f64 {
+        // Weak pull towards the middle keeps parameters without information finite.
+        let far: f64 = p.iter().map(|x| (x / 14.0).powi(2)).sum();
+        0.01 * far - self.log_likelihood(r, groups, p, two)
+    }
+
+    /// The best fit with two groups of relatives.
+    fn fit_two(&self, r: usize, groups: &[Group], one: &Fit) -> Option<Fit> {
+        let cost = |p: &Params| self.cost(r, groups, p, true);
+        let changed = -match_rate(groups).ln();
+        // Substitutions per cloud of both groups, relative to the mean, and the share of the second.
+        let params = [(0.2, 1.5, 0.5), (0.2, 1.2, 0.9), (0.7, 3.0, 0.3)]
+            .map(|(near, far, share)| {
+                let level = |times: f64| self.level((-changed * times).exp().clamp(0.001, 0.999));
+                let start = [
+                    one.params[0],
+                    level(near),
+                    -3.0,
+                    level(far),
+                    -3.0,
+                    logit(share),
+                ];
+                minimize(cost, start, 0.7, 1e-6)
+            })
+            .into_iter()
+            .min_by(|a, b| cost(a).total_cmp(&cost(b)))?;
+        Some(self.finish(r, groups, params, true))
+    }
+
+    /// Fits two groups of relatives to each reference for which this is better: clearly, and possibly.
+    fn with_two(&self, segments: &[Vec<Seen>], fits: &[Option<Fit>]) -> [Vec<Option<Fit>>; 2] {
+        let all: Vec<(&Seen, f64)> = segments.iter().flatten().map(|s| (s, 1.0)).collect();
+        let groups = self.split(&all, fits);
+        let chances = self.all_chances(fits);
+        let (mut clear, mut possible) = (fits.to_vec(), fits.to_vec());
+        for (r, (groups, _)) in groups.iter().enumerate() {
+            let Some(one) = fits[r] else { continue };
+            let Some(two) = self.fit_two(r, groups, &one) else {
+                continue;
+            };
+            let gains: Vec<Vec<f64>> = (0..self.binomials.0.len())
+                .map(|n| {
+                    let [a, b] = [&one, &two].map(|f| self.logs(r, &f.params, f.two, n));
+                    a.iter().zip(b).map(|(a, b)| b - a).collect()
+                })
+                .collect();
+            // Reads of the same segment are alike, so that the number of segments counts, not that of reads.
+            let of_segments: Vec<f64> = segments
+                .iter()
+                .map(|seen| {
+                    let mut sum = 0.0;
+                    for s in seen {
+                        let Some(i) = s.pattern.iter().position(|p| p.0 == r) else {
+                            continue;
+                        };
+                        let share = self.shares(&s.pattern, fits, &chances)[i];
+                        sum += s.count * share * gains[s.pattern[i].1][s.pattern[i].2];
+                    }
+                    sum
+                })
+                .collect();
+            let count = of_segments.len() as f64;
+            let sum: f64 = of_segments.iter().sum();
+            let squares: f64 = of_segments.iter().map(|x| x * x).sum();
+            let deviation = (squares - sum * sum / count).max(0.0).sqrt();
+            let gain = two.log_likelihood - one.log_likelihood;
+            if gain > MIN_GAIN && gain > POSSIBLE * deviation {
+                possible[r] = Some(two);
+                if gain > CLEAR * deviation {
+                    clear[r] = Some(two);
+                }
+            }
+        }
+        [clear, possible]
+    }
+}
+
+/// Mean match rate of the hits.
+fn match_rate(groups: &[Group]) -> f64 {
+    let (mut matched, mut clouds) = (0.0, 0.0);
+    for g in groups {
+        for &(m, count) in g.counts.iter().filter(|c| c.0 > 0) {
+            matched += m as f64 * count;
+            clouds += g.clouds as f64 * count;
+        }
+    }
+    (matched / clouds).clamp(0.001, 0.999)
 }
 
 /// Counts of the hits of all fragments, by reference and matches.
@@ -792,6 +982,9 @@ struct Outcome {
     split: ByMatches,
     /// Fraction and the two kappas of each reference.
     estimates: Vec<Option<[Estimate; 3]>>,
+    /// The same with a second group of relatives where that is possible, but not clear.
+    wide: Vec<Option<[Estimate; 3]>>,
+    groups: Vec<Vec<Relatives>>,
 }
 
 /// A resampled data set.
@@ -895,7 +1088,14 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
             random: random.clone(),
         };
         let all: Vec<(&Seen, f64)> = segments.iter().flatten().map(|s| (s, 1.0)).collect();
-        let fits = sampled.fit(&all, &vec![None; references], false);
+        let one = sampled.fit(&all, &vec![None; references], false);
+        let [clear, possible] = sampled.with_two(&segments, &one);
+        let twos = |fits: &[Option<Fit>]| fits.iter().flatten().filter(|f| f.two).count();
+        let fits = match twos(&clear) {
+            0 => one,
+            _ => sampled.fit(&all, &clear, false),
+        };
+        let wide = (twos(&possible) > twos(&clear)).then(|| sampled.fit(&all, &possible, false));
         let chances = sampled.all_chances(&fits);
         let mut split = vec![BTreeMap::new(); references];
         for (s, _) in &all {
@@ -904,47 +1104,57 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 *split[r].entry(m).or_insert(0.0) += s.count * share;
             }
         }
-        let values: Vec<Vec<Option<[f64; 3]>>> = replicates
-            .par_iter()
-            .map(|replicate| {
-                let sampled = Sampled {
-                    random: replicate.random.clone(),
-                    fragments: replicate.fragments,
-                    ..sampled
-                };
-                let seen: Vec<(&Seen, f64)> = segments
-                    .iter()
-                    .zip(&replicate.times)
-                    .filter(|(_, &t)| t > 0.0)
-                    .flat_map(|(s, &t)| s.iter().map(move |s| (s, t)))
-                    .collect();
-                let fits = sampled.fit(&seen, &fits, true);
-                fits.iter()
-                    .map(|f| f.map(|f| sampled.values(&f.point)))
-                    .collect()
-            })
-            .collect();
-        let estimates = (0..references)
-            .map(|r| {
-                let best = sampled.values(&fits[r]?.point);
-                Some([0, 1, 2].map(|i| {
-                    // Without hits, nothing comes from the reference and its divergence is unknown.
-                    let mut all: Vec<f64> = values
+        // Values with their intervals.
+        let resample = |fits: &[Option<Fit>]| -> Vec<Option<[Estimate; 3]>> {
+            let values: Vec<Vec<Option<[f64; 3]>>> = replicates
+                .par_iter()
+                .map(|replicate| {
+                    let sampled = Sampled {
+                        random: replicate.random.clone(),
+                        fragments: replicate.fragments,
+                        ..sampled
+                    };
+                    let seen: Vec<(&Seen, f64)> = segments
                         .iter()
-                        .filter_map(|v| v[r].map_or((i == 0).then_some(0.0), |v| Some(v[i])))
+                        .zip(&replicate.times)
+                        .filter(|(_, &t)| t > 0.0)
+                        .flat_map(|(s, &t)| s.iter().map(move |s| (s, t)))
                         .collect();
-                    all.sort_by(f64::total_cmp);
-                    let at =
-                        |q: f64| all.get((q * all.len().saturating_sub(1) as f64).round() as usize);
-                    Estimate {
-                        value: best[i],
-                        low: at(0.025).copied().unwrap_or(0.0),
-                        high: at(0.975).copied().unwrap_or(1.0),
-                    }
-                }))
-            })
-            .collect();
+                    let fits = sampled.fit(&seen, fits, true);
+                    fits.iter()
+                        .map(|f| f.map(|f| sampled.values(&f.params, f.two)))
+                        .collect()
+                })
+                .collect();
+            (0..references)
+                .map(|r| {
+                    let best = fits[r].map(|f| sampled.values(&f.params, f.two))?;
+                    Some([0, 1, 2].map(|i| {
+                        // Without hits, nothing comes from the reference and its divergence is unknown.
+                        let mut all: Vec<f64> = values
+                            .iter()
+                            .filter_map(|v| v[r].map_or((i == 0).then_some(0.0), |v| Some(v[i])))
+                            .collect();
+                        all.sort_by(f64::total_cmp);
+                        let at = |q: f64| {
+                            all.get((q * all.len().saturating_sub(1) as f64).round() as usize)
+                        };
+                        Estimate {
+                            value: best[i],
+                            low: at(0.025).copied().unwrap_or(0.0),
+                            high: at(0.975).copied().unwrap_or(1.0),
+                        }
+                    }))
+                })
+                .collect()
+        };
+        let estimates = resample(&fits);
         Outcome {
+            groups: fits
+                .iter()
+                .map(|f| f.map_or(vec![], |f| sampled.groups(&f)))
+                .collect(),
+            wide: wide.map_or(vec![None; references], |w| resample(&w)),
             fits,
             split,
             estimates,
@@ -961,12 +1171,14 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 (&gamma, &beta)
             };
             let both = |i: usize| {
-                let (a, b) = (best.estimates[r]?[i], other.estimates[r].map(|e| e[i]));
-                Some(Estimate {
-                    value: a.value,
-                    low: b.map_or(a.low, |b| a.low.min(b.low)),
-                    high: b.map_or(a.high, |b| a.high.max(b.high)),
-                })
+                let mut out = best.estimates[r]?[i];
+                for more in [&other.estimates, &best.wide, &other.wide] {
+                    if let Some(e) = &more[r] {
+                        out.low = out.low.min(e[i].low);
+                        out.high = out.high.max(e[i].high);
+                    }
+                }
+                Some(out)
             };
             let mut fraction = both(0);
             if let Some(f) = &mut fraction {
@@ -1000,6 +1212,7 @@ fn estimate(index: &ReadIndex, tally: &Tally, min_matches: usize) -> Vec<Source>
                 fraction_gamma: gamma.estimates[r].map(|e| e[0]),
                 kappa_ud,
                 kappa_cud: both(2),
+                groups: best.groups[r].clone(),
                 reliable,
                 by_matches: best.split[r].clone(),
                 by_matches_reversed: reversed[r].clone(),

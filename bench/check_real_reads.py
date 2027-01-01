@@ -111,7 +111,7 @@ def test_spike(pool):
 
 
 def report_spike(bases, rows):
-    """What the sample had before is its estimate if reliable, and otherwise the fraction found."""
+    """What the sample had before is its estimate if most reads have a hit, and otherwise the fraction found."""
     print("strain kappa added | before, expected, estimate (medians) | estimate / expected, median and range | "
           "expected value in 95% interval, reliable")
     for key, group in itertools.groupby(rows, lambda r: (r["strain"], r["kappa"], r["fraction"])):
@@ -119,7 +119,7 @@ def report_spike(bases, rows):
         befores, wanted, inside = [], [], []
         for r in group:
             s = source(bases[r["part"]], STRAINS[key[0]])
-            before = s["fraction"]["value"] if s["reliable"] else s["detected"]
+            before = s["fraction"]["value"] if s["sensitivity"] > 0.5 else s["detected"]
             expected = before * (1 - f) + f
             befores.append(before)
             wanted.append(expected)
