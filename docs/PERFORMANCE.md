@@ -19,6 +19,9 @@ Old and new version measured together on one node, medians of three runs (one fo
 The fit of kappa takes longer since issue #17 was fixed: 576 comparisons went from 8.2 to 9.3 s with 32 threads, and from 192 to 224 s with one.
 Four comparisons took the same time as before.
 
+Counting overlapping matches once (issue #18) adds about 10%: 576 comparisons went from 9.4 to 10.3 s with 32 threads, four comparisons from 1.48 to
+1.63 s, and a comparison of *Streptomyces* genomes from 5.9 to 6.7 s (medians of three runs, both versions in one job). Memory is about the same.
+
 ## Compared with the original
 
 Both programs made the same four comparisons (two *Prochlorococcus* genomes, all against all) with the

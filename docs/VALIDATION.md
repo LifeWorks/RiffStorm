@@ -1,21 +1,20 @@
 # Validation of the statistics
 
-Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction for the local composition (issue #8); kappa again after that for frequent random hits (issue #17). The model is described in
+Measured on 2027-01-01 with `bench/validate_statistics.py`, after the corrections for the local composition (issue #8) and for overlapping matches (issue #18); kappa again after that for frequent random hits (issue #17). The model is described in
 [STATISTICS.md](STATISTICS.md). The acceptance criteria are those of [STAGE4_PLAN.md](STAGE4_PLAN.md).
 
 ## Summary
 
 | Criterion | Result |
 |---|---|
-| Random hits within 2 times the expectation for E thresholds of 0.01 to 10 | Met for storms of 100. **Partly met for storms of 20**: 1.8 to 2.1 times at 0.1, and 2.8 to 3.8 times at 0.01 |
+| Random hits within 2 times the expectation for E thresholds of 0.01 to 10 | Met: at most 1.6 times. With other bacteria **not met** for storms of 20 with k = 13 |
 | Bias of corrected kappa at most 0.005 for kappa of 0.02 to 0.2 | **Partly met**: 67 of 80 conditions; 64 of the 65 in which at least 90% of the runs are `reliable` |
 | 95% intervals cover the true value in 90% to 98% of the runs | **Not met**: 86% over all runs with kappa of 0.02 to 0.2; below 90% in 33 of 80 conditions |
 
-In practice: with short storms, use an E-value threshold stricter than the error rate you want, and read the kappa
+In practice: with short storms, use an E-value threshold stricter than the error rate you want if the genomes have many repeats, and read the kappa
 intervals as sampling error only. They leave out a systematic error of about 0.001 to 0.002.
 
-These results are for *Prochlorococcus*. [Other bacteria](#other-bacteria) give similar results with storms of 100, except that E-values are too small for
-storms with tandem repeats.
+These results are for *Prochlorococcus*. [Other bacteria](#other-bacteria) give similar results with storms of 100.
 
 ## Random hits
 
@@ -29,22 +28,22 @@ threshold itself.
 
 | Background | Parameters | 0.01 | 0.1 | 1 | 10 | All hits | Expected |
 |---|---|---|---|---|---|---|---|
-| markov | default | 0.00917 | 0.068 | 0.659 | 6.22 | 114 | 138 |
-| composition | default | 0.235 | 1.33 | 8.65 | 57.7 | 114 | 13.3 |
-| uniform | default | 112 | 112 | 113 | 114 | 114 | 0.451 |
-| markov | good_min 3 | 0.00917 | 0.0757 | 0.706 | 7.68 | 2945 | 3443 |
-| composition | good_min 3 | 0.229 | 1.38 | 8.9 | 56.1 | 2945 | 974 |
-| uniform | good_min 3 | 114 | 114 | 624 | 922 | 2945 | 13.6 |
-| markov | storm 20, boundary 240, good_min 3 | 0.0382 | 0.21 | 1.49 | 5.8 | 8.25 | 6.91 |
-| composition | storm 20, boundary 240, good_min 3 | 0.0956 | 0.54 | 2.88 | 7.12 | 8.25 | 3.85 |
-| uniform | storm 20, boundary 240, good_min 3 | 2.19 | 2.19 | 3.91 | 8.25 | 8.25 | 2.23 |
-| markov | storm 20, boundary 240, good_min 2 | 0.0283 | 0.18 | 1.21 | 9.39 | 508 | 477 |
-| composition | storm 20, boundary 240, good_min 2 | 0.128 | 0.63 | 3.24 | 17.8 | 508 | 176 |
-| uniform | storm 20, boundary 240, good_min 2 | 2.74 | 3.22 | 3.22 | 485 | 508 | 15.3 |
+| markov | default | 0.00841 | 0.0612 | 0.612 | 5.95 | 114 | 138 |
+| composition | default | 0.202 | 1.22 | 8.15 | 54.7 | 114 | 13.3 |
+| uniform | default | 106 | 107 | 113 | 114 | 114 | 0.451 |
+| markov | good_min 3 | 0.00765 | 0.0673 | 0.651 | 7.36 | 2.94e+03 | 3.44e+03 |
+| composition | good_min 3 | 0.199 | 1.27 | 8.38 | 53.6 | 2.94e+03 | 974 |
+| uniform | good_min 3 | 109 | 110 | 609 | 903 | 2.94e+03 | 13.6 |
+| markov | storm 20, boundary 240, good_min 3 | 0.0161 | 0.14 | 1.12 | 4.91 | 8.25 | 6.91 |
+| composition | storm 20, boundary 240, good_min 3 | 0.0436 | 0.364 | 2.01 | 6.24 | 8.25 | 3.85 |
+| uniform | storm 20, boundary 240, good_min 3 | 1.32 | 1.32 | 3.04 | 8 | 8.25 | 2.23 |
+| markov | storm 20, boundary 240, good_min 2 | 0.0115 | 0.114 | 0.844 | 7.97 | 508 | 477 |
+| composition | storm 20, boundary 240, good_min 2 | 0.0474 | 0.384 | 2.12 | 15.2 | 508 | 176 |
+| uniform | storm 20, boundary 240, good_min 2 | 1.54 | 2.01 | 2.01 | 420 | 508 | 15.3 |
 
 For storms of 20 the total number of hits with `good_min` 3 is below 10, so the column for 10 is limited by
-that. The excess that is left for storms of 20 comes partly from repeats: in a storm made of a tandem repeat, neighbouring clouds match the same
-place. One such storm caused 17 of 103 hits with E <= 0.1 in a test with expanded clouds. With a single composition for the whole target, as before issue #8 was fixed, the values of the Markov background at 0.01 and 0.1 were
+that. Matches that overlap in the target count as one (issue #18); before, the values at 0.01 and 0.1 were 0.0382 and 0.21 (storm 20, good_min 3), and
+0.0283 and 0.18 (storm 20, good_min 2). With a single composition for the whole target, as before issue #8 was fixed, the values of the Markov background at 0.01 and 0.1 were
 0.0245 and 0.107 (default), 0.0275 and 0.141 (good_min 3), 0.0398 and 0.182 (storm 20, good_min 3), and 0.0306 and 0.167 (storm 20, good_min 2).
 
 Only the Markov background is usable; with uniform base frequencies almost every random hit looks
@@ -360,21 +359,21 @@ Parameters: default
 
 | Clouds | Threshold | Far (55): storms hit | Middle (6): storms hit | Near (59): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
 |---|---|---|---|---|---|---|---|
-| Seeds only | 0.1 | 1.3% | 66.0% | 86.9% | 5.7% | 69.3% | 90.0% |
-| Observed variants, 1 round | 0.083 | 7.3% | 68.3% | 90.0% | 19.4% | 71.0% | 90.2% |
-| Observed variants, 2 rounds (default) | 0.083 | 9.3% | 68.4% | 90.0% | 20.2% | 71.0% | 90.2% |
-| Observed variants, 4 rounds | 0.083 | 9.5% | 68.4% | 90.0% | 20.4% | 71.0% | 90.2% |
-| All k-mers at one difference | 0.21 | 3.4% | 71.0% | 88.9% | 27.1% | 73.5% | 90.5% |
+| Seeds only | 0.13 | 1.4% | 66.0% | 87.0% | 5.7% | 69.3% | 90.0% |
+| Observed variants, 1 round | 0.1 | 7.4% | 68.3% | 90.0% | 19.4% | 71.0% | 90.2% |
+| Observed variants, 2 rounds (default) | 0.1 | 9.3% | 68.4% | 90.0% | 20.2% | 71.0% | 90.2% |
+| Observed variants, 4 rounds | 0.1 | 9.5% | 68.4% | 90.0% | 20.4% | 71.0% | 90.2% |
+| All k-mers at one difference | 0.27 | 3.4% | 70.9% | 88.8% | 27.1% | 73.5% | 90.5% |
 
 Parameters: storm 20, boundary 240, good_min 2
 
 | Clouds | Threshold | Far (37): storms hit | Middle (23): storms hit | Near (60): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
 |---|---|---|---|---|---|---|---|
-| Seeds only | 0.074 | 0.6% | 12.5% | 77.5% | 3.2% | 41.1% | 90.0% |
-| Observed variants, 1 round | 0.096 | 1.3% | 21.5% | 87.5% | 8.5% | 58.4% | 90.1% |
-| Observed variants, 2 rounds (default) | 0.11 | 1.7% | 23.8% | 87.6% | 9.1% | 58.5% | 90.2% |
-| Observed variants, 4 rounds | 0.11 | 1.9% | 23.8% | 87.6% | 9.2% | 58.5% | 90.2% |
-| All k-mers at one difference | 0.017 | 1.0% | 16.6% | 85.0% | 19.3% | 60.2% | 90.6% |
+| Seeds only | 0.084 | 0.6% | 12.6% | 77.6% | 3.2% | 41.1% | 90.0% |
+| Observed variants, 1 round | 0.16 | 1.3% | 21.6% | 87.6% | 8.5% | 58.4% | 90.1% |
+| Observed variants, 2 rounds (default) | 0.16 | 1.8% | 23.8% | 87.6% | 9.1% | 58.5% | 90.2% |
+| Observed variants, 4 rounds | 0.16 | 2.0% | 23.9% | 87.7% | 9.2% | 58.5% | 90.2% |
+| All k-mers at one difference | 0.13 | 1.3% | 17.7% | 85.6% | 19.3% | 60.2% | 90.6% |
 
 Far, middle and near: below 30%, 30% to 80%, and above 80% of the reference in blocks of seeds. The number
 of genomes is in brackets.
@@ -390,21 +389,21 @@ Parameters: default
 
 | Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
 |---|---|---|---|---|---|---|---|---|---|
-| Seeds only | 0.14 | 78.4% | 61.2% | 46.9% | 35.5% | 100.0% | 98.2% | 94.1% | 81.9% |
+| Seeds only | 0.14 | 78.4% | 61.2% | 46.8% | 35.5% | 100.0% | 98.2% | 94.1% | 81.9% |
 | Observed variants, 1 round | 0.078 | 97.9% | 89.4% | 78.0% | 65.1% | 100.0% | 98.5% | 95.3% | 85.7% |
 | Observed variants, 2 rounds (default) | 0.078 | 97.9% | 89.4% | 78.1% | 65.5% | 100.0% | 98.6% | 95.3% | 86.0% |
 | Observed variants, 4 rounds | 0.078 | 97.9% | 89.4% | 78.1% | 65.5% | 100.0% | 98.6% | 95.3% | 86.0% |
-| All k-mers at one difference | 0.14 | 92.7% | 79.8% | 64.8% | 54.3% | 100.0% | 99.7% | 98.0% | 95.5% |
+| All k-mers at one difference | 0.2 | 92.7% | 79.9% | 64.8% | 54.4% | 100.0% | 99.7% | 98.0% | 95.5% |
 
 Parameters: storm 20, boundary 240, good_min 2
 
 | Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
 |---|---|---|---|---|---|---|---|---|---|
-| Seeds only | 0.1 | 50.6% | 36.4% | 26.6% | 18.9% | 100.0% | 98.3% | 94.7% | 85.0% |
-| Observed variants, 1 round | 0.11 | 94.9% | 84.0% | 70.8% | 58.4% | 100.0% | 98.6% | 95.4% | 86.4% |
-| Observed variants, 2 rounds (default) | 0.11 | 94.9% | 84.0% | 70.9% | 58.7% | 100.0% | 98.6% | 95.4% | 86.6% |
-| Observed variants, 4 rounds | 0.11 | 94.9% | 84.0% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
-| All k-mers at one difference | 0.073 | 80.9% | 63.5% | 49.7% | 38.9% | 100.0% | 99.7% | 98.0% | 95.4% |
+| Seeds only | 0.12 | 50.7% | 36.4% | 26.7% | 18.9% | 100.0% | 98.3% | 94.7% | 85.0% |
+| Observed variants, 1 round | 0.12 | 94.9% | 84.0% | 70.8% | 58.4% | 100.0% | 98.6% | 95.4% | 86.4% |
+| Observed variants, 2 rounds (default) | 0.12 | 95.0% | 84.1% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
+| Observed variants, 4 rounds | 0.12 | 95.0% | 84.1% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
+| All k-mers at one difference | 0.12 | 81.4% | 64.2% | 50.3% | 39.4% | 100.0% | 99.7% | 98.0% | 95.4% |
 
 ### What the results show
 
@@ -414,7 +413,8 @@ Parameters: storm 20, boundary 240, good_min 2
 - Trying all k-mers at one difference covers more of the genome with blocks, up to 27% against 20% for far real
   genomes, but takes about 15 times as long (measured with default parameters) as observed variants. No false block appeared.
 - With observed variants, hits are at most twice as many as E-values of 0.01 to 10 say; see [below](#e-values-with-expanded-clouds).
-  With all k-mers at one difference and storms of 20, E-values are still too small: 0.1 false hits needed a threshold of 0.017.
+  With all k-mers at one difference and storms of 20, E-values were too small (0.1 false hits needed a threshold of 0.017) until overlapping
+  matches counted as one (issue #18); now it is 0.13.
   Blocks are not affected: none of the 120 comparisons with reversed genomes had one with E <= 0.01.
 - In the simulation, 2% to 5% of the hits with default parameters are not at the true position, also with seeds
   alone (1% to 3%). The sequence is real, so these may be repeats; this was not checked.
@@ -433,16 +433,21 @@ threshold; a perfect model gives the threshold itself.
 |---|---|---|---|---|---|---|---|
 | default | Expanded | One composition | 0.028 | 0.095 | 0.41 | 2.2 | 14 |
 | default | Expanded | Local composition | 0 | 0.014 | 0.074 | 0.64 | 5.7 |
+| default | Expanded | Local, overlaps count once | 0 | 0.0093 | 0.065 | 0.56 | 5.2 |
 | default | Seeds | One composition | 0.0023 | 0.019 | 0.10 | 0.93 | 7.6 |
 | default | Seeds | Local composition | 0 | 0.0046 | 0.074 | 0.62 | 5.5 |
+| default | Seeds | Local, overlaps count once | 0 | 0.0046 | 0.069 | 0.59 | 5.2 |
 | storm 20, boundary 240, good_min 2 | Expanded | One composition | 0.0093 | 0.021 | 0.15 | 1.6 | 12 |
 | storm 20, boundary 240, good_min 2 | Expanded | Local composition | 0.0069 | 0.019 | 0.13 | 1.3 | 10 |
+| storm 20, boundary 240, good_min 2 | Expanded | Local, overlaps count once | 0.0023 | 0.0069 | 0.051 | 0.81 | 8 |
 | storm 20, boundary 240, good_min 2 | Seeds | One composition | 0.0069 | 0.025 | 0.14 | 1.6 | 10 |
 | storm 20, boundary 240, good_min 2 | Seeds | Local composition | 0.0093 | 0.021 | 0.10 | 1.3 | 9.3 |
+| storm 20, boundary 240, good_min 2 | Seeds | Local, overlaps count once | 0.0023 | 0.0069 | 0.065 | 0.98 | 8 |
 
 At the same rate of 0.1 false hits per comparison, the correction finds slightly more in the same genomes, not reversed. Mean number of storms with a hit in
 the 209 distant genomes (fewer than 300 storms with a hit of seeds with E <= 1e-6): 226 instead of 207 with expanded clouds and 42.5 instead of 40.5 with seeds
 (default parameters), and 684 instead of 679 and 105 instead of 103 (storm 20). In the other genomes the change is below 0.3%.
+Counting overlapping matches once (issue #18) gives 227 and 42.5 (default parameters), and 708 and 107 (storm 20).
 
 The values at 0.001 and 0.01 rest on 0 to 41 hits. All genomes are *Prochlorococcus* and relatives; others were not tested.
 
@@ -816,7 +821,7 @@ Not tested: samples from soil, the gut or other complex environments, and mixtur
 
 ## Other bacteria
 
-Measured on 2027-01-01 with version 0.1.2 and `bench/validate_taxa.py`. For each group, 12 complete genomes came from NCBI RefSeq: a
+Measured on 2027-01-01 with `bench/validate_taxa.py`. For each group, 12 complete genomes came from NCBI RefSeq: a
 well-known one and 11 drawn at random from the reference genomes of the group (at least 3 Mb, or 2 Mb for *Staphylococcus*).
 
 | Group | Well-known genome | Length (Mb) | GC |
@@ -836,61 +841,65 @@ E-value up to the threshold; a perfect model gives the threshold itself.
 
 | Group | k | Parameters | 0.01 | 0.1 | 1 | 10 |
 |---|---|---|---|---|---|---|
-| *Staphylococcus* | 12 | default | 0 | 0.0972 | 0.667 | 7.03 |
-| *Staphylococcus* | 12 | good_min 3 | 0 | 0.0972 | 0.681 | 7.03 |
-| *Staphylococcus* | 12 | storm 20, boundary 240, good_min 3 | 0.111 | 0.236 | 1.26 | 6.07 |
-| *Bacillus* | 12 | default | 0.0139 | 0.181 | 0.986 | 6.1 |
-| *Bacillus* | 12 | good_min 3 | 0.0139 | 0.181 | 0.972 | 7.78 |
-| *Bacillus* | 12 | storm 20, boundary 240, good_min 3 | 0.0139 | 0.403 | 2.81 | 8.43 |
-| Enterobacteriaceae | 12 | default | 0.0139 | 0.0417 | 0.389 | 2.31 |
-| Enterobacteriaceae | 12 | good_min 3 | 0.0139 | 0.0417 | 0.556 | 6.12 |
-| Enterobacteriaceae | 12 | storm 20, boundary 240, good_min 3 | 0.139 | 0.847 | 1.29 | 3.94 |
-| *Pseudomonas* | 12 | default | 0.0139 | 0.111 | 0.625 | 5.72 |
-| *Pseudomonas* | 12 | good_min 3 | 0.0139 | 0.111 | 0.611 | 5.01 |
-| *Pseudomonas* | 12 | storm 20, boundary 240, good_min 3 | 0.153 | 0.347 | 1.67 | 8.97 |
-| *Streptomyces* | 12 | default | 0.0556 | 0.125 | 0.694 | 5.12 |
-| *Streptomyces* | 12 | good_min 3 | 0.0556 | 0.125 | 0.694 | 5.12 |
-| *Streptomyces* | 12 | storm 20, boundary 240, good_min 3 | 2.06 | 3.78 | 6.99 | 26.6 |
-| *Staphylococcus* | 13 | default | 0.0278 | 0.194 | 0.333 | 0.347 |
-| *Staphylococcus* | 13 | good_min 3 | 0.0278 | 0.194 | 1.25 | 9.62 |
-| *Staphylococcus* | 13 | storm 20, boundary 240, good_min 3 | 0.236 | 0.431 | 0.556 | 0.625 |
-| *Bacillus* | 13 | default | 0.167 | 0.292 | 0.514 | 0.597 |
-| *Bacillus* | 13 | good_min 3 | 0.0972 | 0.278 | 1.24 | 10 |
-| *Bacillus* | 13 | storm 20, boundary 240, good_min 3 | 0.514 | 0.972 | 1.47 | 4.89 |
-| Enterobacteriaceae | 13 | default | 0.111 | 0.153 | 0.194 | 0.389 |
-| Enterobacteriaceae | 13 | good_min 3 | 0.0139 | 0.181 | 0.847 | 6.5 |
-| Enterobacteriaceae | 13 | storm 20, boundary 240, good_min 3 | 1.54 | 1.58 | 1.78 | 2.01 |
-| *Pseudomonas* | 13 | default | 0.0417 | 0.153 | 0.194 | 0.194 |
-| *Pseudomonas* | 13 | good_min 3 | 0.0417 | 0.167 | 1.01 | 8.53 |
-| *Pseudomonas* | 13 | storm 20, boundary 240, good_min 3 | 1.28 | 1.65 | 2.07 | 2.65 |
-| *Streptomyces* | 13 | default | 0.194 | 0.444 | 1.56 | 9.4 |
-| *Streptomyces* | 13 | good_min 3 | 0.194 | 0.444 | 1.56 | 9.39 |
-| *Streptomyces* | 13 | storm 20, boundary 240, good_min 3 | 11.4 | 16.8 | 44.6 | 94.3 |
+| *Staphylococcus* | 12 | default | 0 | 0.0833 | 0.556 | 6.64 |
+| *Staphylococcus* | 12 | good_min 3 | 0 | 0.0833 | 0.569 | 6.67 |
+| *Staphylococcus* | 12 | storm 20, boundary 240, good_min 3 | 0.0278 | 0.111 | 1.07 | 5.86 |
+| *Bacillus* | 12 | default | 0.0139 | 0.167 | 0.889 | 5.6 |
+| *Bacillus* | 12 | good_min 3 | 0.0139 | 0.167 | 0.917 | 7.26 |
+| *Bacillus* | 12 | storm 20, boundary 240, good_min 3 | 0 | 0.153 | 1.17 | 6.32 |
+| Enterobacteriaceae | 12 | default | 0 | 0.0278 | 0.278 | 2.18 |
+| Enterobacteriaceae | 12 | good_min 3 | 0 | 0.0278 | 0.5 | 5.69 |
+| Enterobacteriaceae | 12 | storm 20, boundary 240, good_min 3 | 0 | 0.0417 | 0.431 | 3.17 |
+| *Pseudomonas* | 12 | default | 0.0139 | 0.0417 | 0.5 | 5.38 |
+| *Pseudomonas* | 12 | good_min 3 | 0.0139 | 0.0417 | 0.486 | 4.62 |
+| *Pseudomonas* | 12 | storm 20, boundary 240, good_min 3 | 0.0139 | 0.139 | 0.889 | 8.11 |
+| *Streptomyces* | 12 | default | 0.0139 | 0.0556 | 0.444 | 4.29 |
+| *Streptomyces* | 12 | good_min 3 | 0.0139 | 0.0556 | 0.444 | 4.29 |
+| *Streptomyces* | 12 | storm 20, boundary 240, good_min 3 | 0 | 0.139 | 0.556 | 6.96 |
+| *Staphylococcus* | 13 | default | 0 | 0.0833 | 0.194 | 0.208 |
+| *Staphylococcus* | 13 | good_min 3 | 0 | 0.0833 | 0.847 | 8.67 |
+| *Staphylococcus* | 13 | storm 20, boundary 240, good_min 3 | 0.0139 | 0.208 | 0.333 | 0.403 |
+| *Bacillus* | 13 | default | 0 | 0.0694 | 0.306 | 0.403 |
+| *Bacillus* | 13 | good_min 3 | 0 | 0.0972 | 0.806 | 8.75 |
+| *Bacillus* | 13 | storm 20, boundary 240, good_min 3 | 0.0417 | 0.264 | 0.764 | 4.18 |
+| Enterobacteriaceae | 13 | default | 0 | 0.0139 | 0.0694 | 0.319 |
+| Enterobacteriaceae | 13 | good_min 3 | 0 | 0.0417 | 0.528 | 5.25 |
+| Enterobacteriaceae | 13 | storm 20, boundary 240, good_min 3 | 0.0556 | 0.111 | 0.306 | 0.542 |
+| *Pseudomonas* | 13 | default | 0.0139 | 0.0417 | 0.0556 | 0.0694 |
+| *Pseudomonas* | 13 | good_min 3 | 0.0139 | 0.0972 | 0.819 | 7.82 |
+| *Pseudomonas* | 13 | storm 20, boundary 240, good_min 3 | 0.0556 | 0.153 | 0.569 | 1.15 |
+| *Streptomyces* | 13 | default | 0 | 0.0833 | 0.528 | 6.11 |
+| *Streptomyces* | 13 | good_min 3 | 0 | 0.0833 | 0.528 | 6.33 |
+| *Streptomyces* | 13 | storm 20, boundary 240, good_min 3 | 0.111 | 0.194 | 1.72 | 7.82 |
 
 The values for 10 are low where there are fewer than 10 hits in all. With 72 comparisons, fewer than one hit is expected at 0.01, so single values there are uncertain.
 
-- With k = 12 and storms of 100, the values are at most 1.8 times the threshold, except for *Streptomyces* at 0.01 (4 hits instead of 0.7).
-- With k = 13 and default parameters they are too high in every group: 2.8 to 19 times at 0.01, and 1.5 to 4.4 times at 0.1.
-- Storms of 20 are worse in nearly every row, and not usable for *Streptomyces*.
+- With storms of 100, the values are at most 1.7 times the threshold. With all 12 references, *Bacillus* with k = 13 has 5 hits at 0.01 instead of 1.4 (second table).
+- With storms of 20 and k = 12 they are at most 2.8 times the threshold at 0.01, and 1.5 times at 0.1.
+- With storms of 20 and k = 13 they are still too high: up to 11 times at 0.01, and 2.6 times at 0.1.
 
-Much of the excess comes from storms with tandem repeats (issue [#18](https://github.com/LifeWorks/RiffStorm/issues/18)). Hits with E <= 0.01 of all 12 references
+Version 0.1.2 had far more false hits: up to 0.19 with default parameters and 11.4 with storms of 20 at the threshold of 0.01 (both *Streptomyces*, k = 13). If a storm contains
+tandem repeats, several of its k-mers can be the same sequence shifted by a few bases. They match overlapping places, which was taken for several
+coincidences (issue [#18](https://github.com/LifeWorks/RiffStorm/issues/18)). Now such matches count as one. In real pairs of these genomes, at most 0.3% fewer storms have a
+hit with E <= 0.01. The table shows the hits with E <= 0.01 of all 12 references
 (144 comparisons per row, so 1.4 are expected), for k = 13. A repeat means that at least 70% of 100 neighbouring bases equal the base
 1 to 60 positions further on, which is true at 0% to 7% of random places:
 
-| Group | Parameters | Hits | With a repeat in the reference |
-|---|---|---|---|
-| *Staphylococcus* | default | 7 | 1 |
-| *Bacillus* | default | 30 | 27 |
-| Enterobacteriaceae | default | 22 | 14 |
-| *Pseudomonas* | default | 6 | 4 |
-| *Streptomyces* | default | 37 | 31 |
-| *Staphylococcus* | storm 20, boundary 240, good_min 3 | 65 | 11 |
-| *Bacillus* | storm 20, boundary 240, good_min 3 | 108 | 101 |
-| Enterobacteriaceae | storm 20, boundary 240, good_min 3 | 152 | 124 |
-| *Pseudomonas* | storm 20, boundary 240, good_min 3 | 152 | 92 |
-| *Streptomyces* | storm 20, boundary 240, good_min 3 | 1410 | 1370 |
+| Group | Parameters | Hits, 0.1.2 | With a repeat in the reference | Hits now |
+|---|---|---|---|---|
+| *Staphylococcus* | default | 7 | 1 | 0 |
+| *Bacillus* | default | 30 | 27 | 5 |
+| Enterobacteriaceae | default | 22 | 14 | 1 |
+| *Pseudomonas* | default | 6 | 4 | 1 |
+| *Streptomyces* | default | 37 | 31 | 3 |
+| *Staphylococcus* | storm 20, boundary 240, good_min 3 | 65 | 11 | 2 |
+| *Bacillus* | storm 20, boundary 240, good_min 3 | 108 | 101 | 13 |
+| Enterobacteriaceae | storm 20, boundary 240, good_min 3 | 152 | 124 | 8 |
+| *Pseudomonas* | storm 20, boundary 240, good_min 3 | 152 | 92 | 11 |
+| *Streptomyces* | storm 20, boundary 240, good_min 3 | 1410 | 1370 | 37 |
 
-The rest is unexplained, above all in *Staphylococcus* with storms of 20.
+In *Staphylococcus* most of the repeats had periods above 60, which this definition misses. What is left are mostly places with the same kind of tandem repeat in both
+genomes, where matches need not overlap.
 
 ### Divergence in other bacteria
 

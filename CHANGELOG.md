@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- E-values of hits count matches that overlap in the target once. Before, tandem repeats gave false hits that looked significant, above all
+  with short storms ([#18](https://github.com/LifeWorks/RiffStorm/issues/18)). The hits themselves and the other columns do not change.
+  Comparisons take about 10% longer.
 - `corrected` is right also if random hits are frequent, as with a small k for a large genome, and `reliable` is false if the data
-  fit both no missing regions and many ([#17](https://github.com/LifeWorks/RiffStorm/issues/17)). Hits, E-values and blocks do not change.
+  fit both no missing regions and many ([#17](https://github.com/LifeWorks/RiffStorm/issues/17)). Hits and blocks do not change.
   Kappa of distant genomes can rise, by about 0.02 for some pairs of *Prochlorococcus* with a kappa above 0.2. Large comparisons take about 15% longer.
 
 ## 0.1.2 (2027-01-01)

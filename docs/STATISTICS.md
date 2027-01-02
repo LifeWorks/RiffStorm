@@ -29,6 +29,10 @@ storm then occurs within the boundary with a probability that depends on its cha
 the window. The number of clouds is a sum of independent events with different probabilities, and its
 distribution is computed exactly. Equal k-mers in a storm count as one event (issue #7).
 
+Different k-mers of a tandem repeat can be the same sequence, shifted by a few bases, and then match overlapping places in the target.
+Such matches are one coincidence, not several (issue #18), so the E-value counts only clouds with matches that do not overlap. The column `clouds` counts all.
+If fewer than `good_min` are left, the E-value is the expected number of random matches of any size that are at least as surprising.
+
 **From hits to E-values.** How surprising a hit is depends on where it lies: it is the expected number of
 random hits per position with at least as many clouds in its storm and strand, for positions of its class. The E-value is the
 expected number of random hits, over all storms, strands and positions, that are at least as surprising.

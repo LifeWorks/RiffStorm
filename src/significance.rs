@@ -4,6 +4,9 @@
 //! storm occurs at a given position with a small probability. A random hit starts at a match of a
 //! cloud near the seed and gains every other cloud that occurs within the boundary.
 
+use std::ops::Range;
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 
 use crate::config::Params;
@@ -357,6 +360,8 @@ fn oriented(kmer: u64, strand: Strand, k: usize) -> u64 {
 pub struct Significance<'a> {
     target: Target<'a>,
     k: usize,
+    good_min: usize,
+    boundary: i64,
     /// For each storm and strand, and each class of positions, `tails[..][..][m]` is the expected
     /// number of random hits with at least `m` clouds.
     tails: Vec<[Vec<Vec<f64>>; 2]>,
@@ -364,6 +369,8 @@ pub struct Significance<'a> {
     clouds: Vec<[Vec<f64>; 2]>,
     /// Expected number of random hits, over all storms, at least as rare as `.0` per position.
     totals: Vec<(f64, f64)>,
+    /// The same for random matches with too few clouds for a hit.
+    small: OnceLock<Vec<(f64, f64)>>,
 }
 
 impl<'a> Significance<'a> {
@@ -377,27 +384,16 @@ impl<'a> Significance<'a> {
                 ([plus.0, minus.0], [plus.1, minus.1])
             })
             .unzip();
-        let mut totals = vec![];
-        for classes in tails.iter().flatten() {
-            for (tail, class) in classes.iter().zip(&target.classes) {
-                for m in params.good_min..tail.len() {
-                    let next = tail.get(m + 1).copied().unwrap_or(0.0);
-                    totals.push((level(tail, class, m), tail[m] - next));
-                }
-            }
-        }
-        totals.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut sum = 0.0;
-        for t in &mut totals {
-            sum += t.1;
-            t.1 = sum;
-        }
+        let totals = totals(&tails, &target.classes, params.good_min..usize::MAX);
         Significance {
             target,
             k: params.k,
+            good_min: params.good_min,
+            boundary: params.boundary,
             tails,
             clouds,
             totals,
+            small: OnceLock::new(),
         }
     }
 
@@ -407,13 +403,72 @@ impl<'a> Significance<'a> {
     }
 
     /// Expected number of random hits in the whole comparison that are at least as surprising.
-    pub fn evalue(&self, hit: &Hit) -> f64 {
+    ///
+    /// Matches that overlap in the target count as one: after the first, the others are hardly a surprise.
+    /// If this leaves too few for a hit, the hit is compared with all random matches, even if too small for a hit.
+    pub fn evalue(&self, storm: &Storm, hit: &Hit) -> f64 {
         let class = self.class(hit);
         let tail = &self.tails[hit.storm][hit.strand as usize][class];
-        let m = hit.clouds.min(tail.len().saturating_sub(1));
+        let clouds = self.separate_clouds(storm, hit);
+        let m = clouds.min(tail.len().saturating_sub(1));
         let level = level(tail, &self.target.classes[class], m);
-        let end = self.totals.partition_point(|t| t.0 <= level);
-        end.checked_sub(1).map_or(0.0, |i| self.totals[i].1)
+        let up_to = |totals: &[(f64, f64)]| {
+            let end = totals.partition_point(|t| t.0 <= level);
+            end.checked_sub(1).map_or(0.0, |i| totals[i].1)
+        };
+        if clouds >= self.good_min {
+            return up_to(&self.totals);
+        }
+        let small = || totals(&self.tails, &self.target.classes, 1..self.good_min);
+        up_to(&self.totals) + up_to(self.small.get_or_init(small))
+    }
+
+    /// Number of clouds of a hit with matches that do not overlap each other in the target.
+    ///
+    /// Clouds with the same k-mer match together and are one event in the model, so they stay together.
+    fn separate_clouds(&self, storm: &Storm, hit: &Hit) -> usize {
+        let index = self.target.index;
+        let (start, end) = (index.starts[hit.contig], index.starts[hit.contig + 1]);
+        let centre = i64::from(start) + hit.location;
+        let low = (centre - self.boundary + 1).max(i64::from(start)) as u32;
+        let high = (centre + self.boundary).min(i64::from(end)) as u32;
+        // For each k-mer, the number of clouds with it and its matches, as a range of `matches`.
+        let mut groups: Vec<(u64, usize, Range<usize>)> = vec![];
+        let mut matches: Vec<u32> = vec![];
+        for cloud in 0..storm.clouds.len() {
+            let Some(seed) = storm.clouds[cloud] else {
+                continue;
+            };
+            let from = matches.len();
+            for kmer in storm.kmers(cloud) {
+                let all = index.positions.get(oriented(kmer, hit.strand, self.k));
+                let first = all.partition_point(|&p| p < low);
+                matches.extend(all[first..].iter().take_while(|&&p| p < high));
+            }
+            if matches.len() == from {
+                continue;
+            }
+            if hit.strand == Strand::Minus {
+                matches[from..].reverse();
+            }
+            if let Some(same) = groups.iter_mut().find(|g| g.0 == seed) {
+                same.1 += 1;
+                matches.truncate(from);
+            } else {
+                groups.push((seed, 1, from..matches.len()));
+            }
+        }
+        groups.sort_by_key(|g| std::cmp::Reverse(g.1));
+        let mut used: Vec<u32> = vec![];
+        let mut clouds = 0;
+        for (_, copies, range) in groups {
+            let free = |p: &&u32| used.iter().all(|u| u.abs_diff(**p) >= self.k as u32);
+            if let Some(&p) = matches[range].iter().find(free) {
+                used.push(p);
+                clouds += copies;
+            }
+        }
+        clouds
     }
 
     /// The class of the target around a hit.
@@ -451,6 +506,27 @@ impl<'a> Significance<'a> {
         out.iter_mut().for_each(|x| *x /= self.tails.len() as f64);
         out
     }
+}
+
+/// Expected number of random matches, with a number of clouds in `range`, that are at least as rare
+/// as each level per position, in order of the level.
+fn totals(tails: &[[Vec<Vec<f64>>; 2]], classes: &[Class], range: Range<usize>) -> Vec<(f64, f64)> {
+    let mut totals = vec![];
+    for of_strand in tails.iter().flatten() {
+        for (tail, class) in of_strand.iter().zip(classes) {
+            for m in range.start..range.end.min(tail.len()) {
+                let next = tail.get(m + 1).copied().unwrap_or(0.0);
+                totals.push((level(tail, class, m), tail[m] - next));
+            }
+        }
+    }
+    totals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut sum = 0.0;
+    for t in &mut totals {
+        sum += t.1;
+        t.1 = sum;
+    }
+    totals
 }
 
 /// Expected number of random hits with at least `m` clouds per position.

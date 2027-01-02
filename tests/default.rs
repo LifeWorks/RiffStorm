@@ -533,6 +533,32 @@ fn evalues_follow_the_local_composition_of_the_target() {
     assert!(found[0] <= 10 && (20..=60).contains(&found[1]), "{found:?}");
 }
 
+/// Adjacent k-mers of a tandem repeat can be the same sequence, shifted by one base each.
+#[test]
+fn overlapping_matches_are_one_coincidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let repeat = "GATTCCAGTACTG".repeat(80);
+    let reference = random(30_000, 41) + &repeat + &random(30_000, 42);
+    let evalue = |inserted: &str| {
+        let target = random(30_000, 43) + inserted + &random(30_000, 44);
+        let paths = [
+            write(dir.path(), "r.fna", &format!(">r\n{reference}\n")),
+            write(dir.path(), "t.fna", &format!(">t\n{target}\n")),
+        ];
+        let (_, table) = compare_with(&paths, &Params::default(), false).unwrap();
+        let hit = table.lines().nth(1).unwrap();
+        let fields: Vec<f64> = hit.split('\t').filter_map(|f| f.parse().ok()).collect();
+        let [.., clouds, _, _, _, evalue] = fields[..] else {
+            panic!("{hit}")
+        };
+        assert!(clouds >= 9.0, "{hit}");
+        evalue
+    };
+    // Nine different k-mers of the repeat match in 20 bases, which are hardly rarer than one.
+    assert!(evalue(&repeat[..20]) > 0.01);
+    assert!(evalue(&reference[29_000..30_000]) < 1e-10);
+}
+
 #[test]
 fn frequent_kmers_can_be_skipped() {
     let paths = inputs("mutated");
