@@ -16,7 +16,7 @@ the original (`--compat`). By default it corrects known defects and adds:
 
 ## Install
 
-With [Rust](https://rustup.rs) (tested with 1.100 on Linux only):
+With [Rust](https://rustup.rs) (tested with 1.100 on Linux and on macOS with an Intel processor):
 
     git clone https://github.com/LifeWorks/RiffStorm.git
     cd RiffStorm

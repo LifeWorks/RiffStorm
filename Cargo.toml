@@ -1,6 +1,6 @@
 [package]
 name = "riffstorm"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Alignment-free homology detection with k-mer storms; a Rust rewrite of Hydroplane"
 license = "BSD-2-Clause"
