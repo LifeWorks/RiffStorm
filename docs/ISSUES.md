@@ -25,6 +25,8 @@ fixes them.
 | [#14](https://github.com/LifeWorks/RiffStorm/issues/14) | References without hits of their own get a large read fraction | RiffStorm | Fixed: they have no fraction; test `references_without_hits_of_their_own_have_no_fraction`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
 | [#15](https://github.com/LifeWorks/RiffStorm/issues/15) | Chance hits of reads from other references are subtracted from rare ones | RiffStorm | Fixed: chance hits are split between references like other hits, and do not count where another reference explains the read better; tests `chance_hits_of_reads_*`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
 | [#16](https://github.com/LifeWorks/RiffStorm/issues/16) | Extrapolated read fractions can be far too high when nearly all reads would be missed | RiffStorm | Fixed: with a chance of a hit below 0.1 only `detected` and an upper limit are given; test `fraction_is_not_extrapolated_if_nearly_all_reads_are_missed`, measured in [VALIDATION.md](VALIDATION.md#a-sample-of-known-composition) |
+| [#17](https://github.com/LifeWorks/RiffStorm/issues/17) | Corrected kappa is wrong but marked `reliable` if k is too small | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#divergence-in-other-bacteria). Use the k that the warning recommends |
+| [#18](https://github.com/LifeWorks/RiffStorm/issues/18) | E-values are too optimistic for storms with tandem repeats | RiffStorm | Open; measured in [VALIDATION.md](VALIDATION.md#random-hits-in-other-bacteria). Worst with short storms |
 
 ## Bugs of the original fixed before issues were used
 

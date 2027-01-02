@@ -14,6 +14,9 @@ Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction
 In practice: with short storms, use an E-value threshold stricter than the error rate you want, and read the kappa
 intervals as sampling error only. They leave out a systematic error of about 0.001 to 0.002.
 
+These results are for *Prochlorococcus*. [Other bacteria](#other-bacteria) give similar results with storms of 100, except that E-values are too small for
+storms with tandem repeats, and that k must not be smaller than recommended.
+
 ## Random hits
 
 Targets are real *Prochlorococcus* genomes reversed without complementing, which keeps composition and
@@ -809,7 +812,111 @@ In the marine and mock samples, all remaining estimates are the same as before. 
 
 Not tested: samples from soil, the gut or other complex environments, and mixtures of several strains of a species.
 
+## Other bacteria
+
+Measured on 2027-01-01 with version 0.1.2 and `bench/validate_taxa.py`. For each group, 12 complete genomes came from NCBI RefSeq: a
+well-known one and 11 drawn at random from the reference genomes of the group (at least 3 Mb, or 2 Mb for *Staphylococcus*).
+
+| Group | Well-known genome | Length (Mb) | GC |
+|---|---|---|---|
+| *Staphylococcus* | *S. aureus* NCTC 8325 | 2.3 to 2.8 | 33% to 38% |
+| *Bacillus* | *B. subtilis* 168 | 3.6 to 5.9 | 35% to 47% |
+| Enterobacteriaceae | *E. coli* K-12 MG1655 | 4.2 to 5.8 | 50% to 58% |
+| *Pseudomonas* | *P. aeruginosa* PAO1 | 4.3 to 6.9 | 57% to 67% |
+| *Streptomyces* | *S. coelicolor* A3(2) | 7.6 to 11.8 | 70% to 73% |
+
+The program recommends k = 13 for genomes longer than 4.2 Mb, which are most of them outside *Staphylococcus*.
+
+### Random hits in other bacteria
+
+Six references of each group against its 12 genomes reversed (72 comparisons per row). Mean number of hits per comparison with an
+E-value up to the threshold; a perfect model gives the threshold itself.
+
+| Group | k | Parameters | 0.01 | 0.1 | 1 | 10 |
+|---|---|---|---|---|---|---|
+| *Staphylococcus* | 12 | default | 0 | 0.0972 | 0.667 | 7.03 |
+| *Staphylococcus* | 12 | good_min 3 | 0 | 0.0972 | 0.681 | 7.03 |
+| *Staphylococcus* | 12 | storm 20, boundary 240, good_min 3 | 0.111 | 0.236 | 1.26 | 6.07 |
+| *Bacillus* | 12 | default | 0.0139 | 0.181 | 0.986 | 6.1 |
+| *Bacillus* | 12 | good_min 3 | 0.0139 | 0.181 | 0.972 | 7.78 |
+| *Bacillus* | 12 | storm 20, boundary 240, good_min 3 | 0.0139 | 0.403 | 2.81 | 8.43 |
+| Enterobacteriaceae | 12 | default | 0.0139 | 0.0417 | 0.389 | 2.31 |
+| Enterobacteriaceae | 12 | good_min 3 | 0.0139 | 0.0417 | 0.556 | 6.12 |
+| Enterobacteriaceae | 12 | storm 20, boundary 240, good_min 3 | 0.139 | 0.847 | 1.29 | 3.94 |
+| *Pseudomonas* | 12 | default | 0.0139 | 0.111 | 0.625 | 5.72 |
+| *Pseudomonas* | 12 | good_min 3 | 0.0139 | 0.111 | 0.611 | 5.01 |
+| *Pseudomonas* | 12 | storm 20, boundary 240, good_min 3 | 0.153 | 0.347 | 1.67 | 8.97 |
+| *Streptomyces* | 12 | default | 0.0556 | 0.125 | 0.694 | 5.12 |
+| *Streptomyces* | 12 | good_min 3 | 0.0556 | 0.125 | 0.694 | 5.12 |
+| *Streptomyces* | 12 | storm 20, boundary 240, good_min 3 | 2.06 | 3.78 | 6.99 | 26.6 |
+| *Staphylococcus* | 13 | default | 0.0278 | 0.194 | 0.333 | 0.347 |
+| *Staphylococcus* | 13 | good_min 3 | 0.0278 | 0.194 | 1.25 | 9.62 |
+| *Staphylococcus* | 13 | storm 20, boundary 240, good_min 3 | 0.236 | 0.431 | 0.556 | 0.625 |
+| *Bacillus* | 13 | default | 0.167 | 0.292 | 0.514 | 0.597 |
+| *Bacillus* | 13 | good_min 3 | 0.0972 | 0.278 | 1.24 | 10 |
+| *Bacillus* | 13 | storm 20, boundary 240, good_min 3 | 0.514 | 0.972 | 1.47 | 4.89 |
+| Enterobacteriaceae | 13 | default | 0.111 | 0.153 | 0.194 | 0.389 |
+| Enterobacteriaceae | 13 | good_min 3 | 0.0139 | 0.181 | 0.847 | 6.5 |
+| Enterobacteriaceae | 13 | storm 20, boundary 240, good_min 3 | 1.54 | 1.58 | 1.78 | 2.01 |
+| *Pseudomonas* | 13 | default | 0.0417 | 0.153 | 0.194 | 0.194 |
+| *Pseudomonas* | 13 | good_min 3 | 0.0417 | 0.167 | 1.01 | 8.53 |
+| *Pseudomonas* | 13 | storm 20, boundary 240, good_min 3 | 1.28 | 1.65 | 2.07 | 2.65 |
+| *Streptomyces* | 13 | default | 0.194 | 0.444 | 1.56 | 9.4 |
+| *Streptomyces* | 13 | good_min 3 | 0.194 | 0.444 | 1.56 | 9.39 |
+| *Streptomyces* | 13 | storm 20, boundary 240, good_min 3 | 11.4 | 16.8 | 44.6 | 94.3 |
+
+The values for 10 are low where there are fewer than 10 hits in all. With 72 comparisons, fewer than one hit is expected at 0.01, so single values there are uncertain.
+
+- With k = 12 and storms of 100, the values are at most 1.8 times the threshold, except for *Streptomyces* at 0.01 (4 hits instead of 0.7).
+- With k = 13 and default parameters they are too high in every group: 2.8 to 19 times at 0.01, and 1.5 to 4.4 times at 0.1.
+- Storms of 20 are worse in nearly every row, and not usable for *Streptomyces*.
+
+Much of the excess comes from storms with tandem repeats (issue [#18](https://github.com/LifeWorks/RiffStorm/issues/18)). Hits with E <= 0.01 of all 12 references
+(144 comparisons per row, so 1.4 are expected), for k = 13. A repeat means that at least 70% of 100 neighbouring bases equal the base
+1 to 60 positions further on, which is true at 0% to 7% of random places:
+
+| Group | Parameters | Hits | With a repeat in the reference |
+|---|---|---|---|
+| *Staphylococcus* | default | 7 | 1 |
+| *Bacillus* | default | 30 | 27 |
+| Enterobacteriaceae | default | 22 | 14 |
+| *Pseudomonas* | default | 6 | 4 |
+| *Streptomyces* | default | 37 | 31 |
+| *Staphylococcus* | storm 20, boundary 240, good_min 3 | 65 | 11 |
+| *Bacillus* | storm 20, boundary 240, good_min 3 | 108 | 101 |
+| Enterobacteriaceae | storm 20, boundary 240, good_min 3 | 152 | 124 |
+| *Pseudomonas* | storm 20, boundary 240, good_min 3 | 152 | 92 |
+| *Streptomyces* | storm 20, boundary 240, good_min 3 | 1410 | 1370 |
+
+The rest is unexplained, above all in *Staphylococcus* with storms of 20.
+
+### Divergence in other bacteria
+
+Genomes simulated from the well-known one of each group: 6 scenarios, 5 values of kappa from 0.02 to 0.2, 20 runs each. Missing
+segments were replaced by the same segments reversed, which keeps the composition. The table gives the number of conditions with a mean error of
+the corrected kappa of at most 0.005, and the largest mean error for kappa up to 0.1.
+
+| Group | k | Conditions within 0.005 | Largest error for kappa <= 0.1 | Coverage of the intervals |
+|---|---|---|---|---|
+| *Staphylococcus* | 12 | 26 of 30 | 0.0036 | 70% |
+| *Bacillus* | 12 | 26 of 30 | 0.0044 | 77% |
+| Enterobacteriaceae | 12 | 26 of 30 | 0.0043 | 73% |
+| *Pseudomonas* | 12 | 22 of 30 | 0.0343 | 56% |
+| *Streptomyces* | 12 | 13 of 30 | 0.0604 | 15% |
+| *Staphylococcus* | 13 | 25 of 30 | 0.0036 | 67% |
+| *Bacillus* | 13 | 26 of 30 | 0.0048 | 78% |
+| Enterobacteriaceae | 13 | 26 of 30 | 0.0045 | 70% |
+| *Pseudomonas* | 13 | 27 of 30 | 0.0045 | 61% |
+| *Streptomyces* | 13 | 26 of 30 | 0.0041 | 54% |
+
+- **With k = 13** the mean error of the corrected kappa is about as small as for *Prochlorococcus*. Of the 128 conditions with at least 90% `reliable` runs, 126 are within 0.005.
+- **With k = 12**, smaller than recommended, it can be wrong by up to 0.06 in *Streptomyces* and 0.034 in *Pseudomonas*, and all those runs are marked `reliable`
+  (issue [#17](https://github.com/LifeWorks/RiffStorm/issues/17)). Please follow the warning about k.
+- **The intervals** contain the true value less often than for *Prochlorococcus* (85%): 66% of the runs with k = 13. They leave out the systematic error.
+
+Expanded clouds, blocks and `reads` were not tested with these genomes.
+
 ## Not tested
 
-Real genome pairs with a known kappa (there are none), genomes other than *Prochlorococcus* as a source of
-decoys, values of k other than 12, and the effect of rearrangements on the kappa estimates.
+Real genome pairs with a known kappa (there are none), expanded clouds, blocks and
+`reads` with genomes other than *Prochlorococcus* and its relatives, values of k other than 12 and 13, and the effect of rearrangements on the kappa estimates.

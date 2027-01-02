@@ -25,12 +25,14 @@ def segments(rng, length, low, high):
     return list(zip(cuts[:-1], cuts[1:]))
 
 
-def diverge(rng, seq, kappa, codon=False, variation=0.0, missing=0.0, indels=0.0):
+def diverge(rng, seq, kappa, codon=False, variation=0.0, missing=0.0, indels=0.0, filler="random"):
     """Returns a diverged copy and the true mean kappa of the part that is not missing.
 
     codon: only every third site changes, and kappa is the rate at those sites.
     variation: coefficient of variation of kappa between segments of 5 to 20 kb.
-    missing: fraction of the genome replaced by random sequence, in segments of 10 to 30 kb.
+    missing: fraction of the genome replaced by other sequence, in segments of 10 to 30 kb.
+    filler: what replaces it: "random", with equal base frequencies, or "reversed", the segment itself reversed
+        without complementing, which keeps the composition.
     indels: insertions and deletions of 1 to 10 bases per site, relative to kappa.
     """
     rates = np.full(len(seq), kappa)
@@ -50,7 +52,7 @@ def diverge(rng, seq, kappa, codon=False, variation=0.0, missing=0.0, indels=0.0
                 break
             a, b = pieces[i]
             present[a:b] = False
-            out[a:b] = rng.integers(0, 4, b - a)
+            out[a:b] = rng.integers(0, 4, b - a) if filler == "random" else seq[a:b][::-1]
     truth = rates[present].mean(), 1 - present.mean()
     if indels:
         parts, last = [], 0
