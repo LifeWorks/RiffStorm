@@ -1,17 +1,17 @@
 # Validation of the statistics
 
-Measured on 2026-12-30 with `bench/validate_statistics.py`. The model is described in
+Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction for the local composition (issue #8). The model is described in
 [STATISTICS.md](STATISTICS.md). The acceptance criteria are those of [STAGE4_PLAN.md](STAGE4_PLAN.md).
 
 ## Summary
 
 | Criterion | Result |
 |---|---|
-| Random hits within 2 times the expectation for E thresholds of 0.01 to 10 | Met for 0.1 to 10. **Not met at 0.01**: 2.4 to 4.0 times |
+| Random hits within 2 times the expectation for E thresholds of 0.01 to 10 | Met for storms of 100. **Partly met for storms of 20**: 1.8 to 2.1 times at 0.1, and 2.8 to 3.8 times at 0.01 |
 | Bias of corrected kappa at most 0.005 for kappa of 0.02 to 0.2 | **Partly met**: 67 of 80 conditions; 65 of the 67 in which at least 90% of the runs are `reliable` |
-| 95% intervals cover the true value in 90% to 98% of the runs | **Not met**: 85% over all runs with kappa of 0.02 to 0.2; below 90% in 32 of 80 conditions |
+| 95% intervals cover the true value in 90% to 98% of the runs | **Not met**: 85% over all runs with kappa of 0.02 to 0.2; below 90% in 33 of 80 conditions |
 
-In practice: use an E-value threshold stricter than the error rate you want, and read the kappa
+In practice: with short storms, use an E-value threshold stricter than the error rate you want, and read the kappa
 intervals as sampling error only. They leave out a systematic error of about 0.001 to 0.002.
 
 ## Random hits
@@ -26,21 +26,25 @@ threshold itself.
 
 | Background | Parameters | 0.01 | 0.1 | 1 | 10 | All hits | Expected |
 |---|---|---|---|---|---|---|---|
-| markov | default | 0.0245 | 0.107 | 0.939 | 8.54 | 114 | 102 |
+| markov | default | 0.00917 | 0.068 | 0.659 | 6.22 | 114 | 138 |
 | composition | default | 0.235 | 1.33 | 8.65 | 57.7 | 114 | 13.3 |
 | uniform | default | 112 | 112 | 113 | 114 | 114 | 0.451 |
-| markov | good_min 3 | 0.0275 | 0.141 | 1.21 | 10.9 | 2945 | 3160 |
+| markov | good_min 3 | 0.00917 | 0.0757 | 0.706 | 7.68 | 2945 | 3443 |
 | composition | good_min 3 | 0.229 | 1.38 | 8.9 | 56.1 | 2945 | 974 |
 | uniform | good_min 3 | 114 | 114 | 624 | 922 | 2945 | 13.6 |
-| markov | storm 20, boundary 240, good_min 3 | 0.0398 | 0.182 | 1.72 | 5.49 | 8.25 | 6.57 |
+| markov | storm 20, boundary 240, good_min 3 | 0.0382 | 0.21 | 1.49 | 5.8 | 8.25 | 6.91 |
 | composition | storm 20, boundary 240, good_min 3 | 0.0956 | 0.54 | 2.88 | 7.12 | 8.25 | 3.85 |
 | uniform | storm 20, boundary 240, good_min 3 | 2.19 | 2.19 | 3.91 | 8.25 | 8.25 | 2.23 |
-| markov | storm 20, boundary 240, good_min 2 | 0.0306 | 0.167 | 1.59 | 10.2 | 508 | 425 |
+| markov | storm 20, boundary 240, good_min 2 | 0.0283 | 0.18 | 1.21 | 9.39 | 508 | 477 |
 | composition | storm 20, boundary 240, good_min 2 | 0.128 | 0.63 | 3.24 | 17.8 | 508 | 176 |
 | uniform | storm 20, boundary 240, good_min 2 | 2.74 | 3.22 | 3.22 | 485 | 508 | 15.3 |
 
 For storms of 20 the total number of hits with `good_min` 3 is below 10, so the column for 10 is limited by
-that. Only the Markov background is usable; with uniform base frequencies almost every random hit looks
+that. The excess that is left for storms of 20 comes partly from repeats: in a storm made of a tandem repeat, neighbouring clouds match the same
+place. One such storm caused 17 of 103 hits with E <= 0.1 in a test with expanded clouds. With a single composition for the whole target, as before issue #8 was fixed, the values of the Markov background at 0.01 and 0.1 were
+0.0245 and 0.107 (default), 0.0275 and 0.141 (good_min 3), 0.0398 and 0.182 (storm 20, good_min 3), and 0.0306 and 0.167 (storm 20, good_min 2).
+
+Only the Markov background is usable; with uniform base frequencies almost every random hit looks
 significant.
 
 ## Divergence
@@ -119,62 +123,62 @@ reference is absent from the target. In codon scenarios kappa is the CUD value, 
 
 | Scenario | Kappa | Over hits | Over storms | Corrected | Coverage | Reliable |
 |---|---|---|---|---|---|---|
-| uniform | 0.02 | +0.0045 | -0.0002 | -0.0001 | 80% | 100% |
+| uniform | 0.02 | +0.0045 | -0.0002 | -0.0001 | 85% | 100% |
 | uniform | 0.05 | +0.0030 | -0.0006 | -0.0003 | 80% | 100% |
 | uniform | 0.10 | +0.0008 | -0.0013 | -0.0005 | 70% | 100% |
 | uniform | 0.15 | -0.0018 | -0.0002 | -0.0005 | 80% | 100% |
 | uniform | 0.20 | -0.0114 | +0.0118 | +0.0007 | 90% | 100% |
-| uniform | 0.25 | -0.0426 | +0.0597 | +0.0039 | 75% | 75% |
-| uniform | 0.30 | -0.0903 | +0.1314 | +0.0285 | 85% | 5% |
+| uniform | 0.25 | -0.0426 | +0.0597 | +0.0040 | 75% | 75% |
+| uniform | 0.30 | -0.0903 | +0.1314 | +0.0284 | 85% | 5% |
 | varying | 0.02 | +0.0040 | -0.0008 | -0.0002 | 100% | 100% |
 | varying | 0.05 | -0.0002 | -0.0039 | -0.0005 | 100% | 100% |
 | varying | 0.10 | -0.0155 | -0.0144 | -0.0024 | 100% | 100% |
 | varying | 0.15 | -0.0397 | -0.0261 | -0.0062 | 85% | 100% |
 | varying | 0.20 | -0.0748 | -0.0437 | -0.0072 | 90% | 70% |
-| varying | 0.25 | -0.1150 | -0.0627 | -0.0078 | 90% | 45% |
-| varying | 0.30 | -0.1582 | -0.0838 | -0.0072 | 95% | 0% |
+| varying | 0.25 | -0.1150 | -0.0627 | -0.0075 | 90% | 45% |
+| varying | 0.30 | -0.1582 | -0.0838 | -0.0068 | 95% | 0% |
 | missing 20% | 0.02 | +0.0047 | +0.0183 | +0.0002 | 80% | 100% |
-| missing 20% | 0.05 | +0.0036 | +0.0174 | +0.0000 | 95% | 100% |
-| missing 20% | 0.10 | +0.0010 | +0.0158 | -0.0002 | 95% | 100% |
-| missing 20% | 0.15 | -0.0017 | +0.0161 | -0.0000 | 100% | 100% |
-| missing 20% | 0.20 | -0.0108 | +0.0271 | +0.0073 | 55% | 30% |
-| missing 20% | 0.25 | -0.0420 | +0.0734 | +0.0096 | 30% | 75% |
-| missing 20% | 0.30 | -0.0896 | +0.1438 | +0.0314 | 75% | 15% |
-| missing 50% | 0.02 | +0.0054 | +0.0556 | +0.0010 | 35% | 100% |
-| missing 50% | 0.05 | +0.0040 | +0.0534 | +0.0006 | 70% | 100% |
-| missing 50% | 0.10 | +0.0016 | +0.0501 | +0.0005 | 80% | 100% |
-| missing 50% | 0.15 | -0.0012 | +0.0486 | +0.0004 | 90% | 100% |
-| missing 50% | 0.20 | -0.0112 | +0.0573 | +0.0087 | 90% | 15% |
-| missing 50% | 0.25 | -0.0425 | +0.0988 | +0.0202 | 50% | 30% |
-| missing 50% | 0.30 | -0.0892 | +0.1717 | +0.0357 | 50% | 0% |
-| varying, missing 50% | 0.02 | +0.0047 | +0.0553 | +0.0015 | 85% | 100% |
+| missing 20% | 0.05 | +0.0036 | +0.0174 | +0.0001 | 95% | 100% |
+| missing 20% | 0.10 | +0.0010 | +0.0158 | -0.0001 | 95% | 100% |
+| missing 20% | 0.15 | -0.0017 | +0.0161 | +0.0001 | 100% | 100% |
+| missing 20% | 0.20 | -0.0108 | +0.0271 | +0.0077 | 55% | 25% |
+| missing 20% | 0.25 | -0.0420 | +0.0734 | +0.0095 | 30% | 70% |
+| missing 20% | 0.30 | -0.0896 | +0.1438 | +0.0327 | 70% | 15% |
+| missing 50% | 0.02 | +0.0054 | +0.0556 | +0.0010 | 25% | 100% |
+| missing 50% | 0.05 | +0.0040 | +0.0534 | +0.0007 | 60% | 100% |
+| missing 50% | 0.10 | +0.0016 | +0.0501 | +0.0007 | 75% | 100% |
+| missing 50% | 0.15 | -0.0012 | +0.0486 | +0.0007 | 90% | 100% |
+| missing 50% | 0.20 | -0.0112 | +0.0573 | +0.0094 | 85% | 15% |
+| missing 50% | 0.25 | -0.0425 | +0.0988 | +0.0217 | 45% | 30% |
+| missing 50% | 0.30 | -0.0892 | +0.1717 | +0.0336 | 50% | 0% |
+| varying, missing 50% | 0.02 | +0.0047 | +0.0553 | +0.0016 | 85% | 100% |
 | varying, missing 50% | 0.05 | +0.0004 | +0.0504 | +0.0011 | 100% | 100% |
-| varying, missing 50% | 0.10 | -0.0127 | +0.0392 | +0.0004 | 95% | 95% |
-| varying, missing 50% | 0.15 | -0.0394 | +0.0232 | +0.0069 | 95% | 20% |
-| varying, missing 50% | 0.20 | -0.0731 | +0.0067 | +0.0333 | 90% | 0% |
-| varying, missing 50% | 0.25 | -0.1153 | -0.0154 | +0.0505 | 65% | 0% |
-| varying, missing 50% | 0.30 | -0.1543 | -0.0362 | +0.0157 | 75% | 0% |
-| varying, missing 20%, indels | 0.02 | +0.0053 | +0.0188 | +0.0014 | 85% | 100% |
+| varying, missing 50% | 0.10 | -0.0127 | +0.0392 | +0.0002 | 95% | 95% |
+| varying, missing 50% | 0.15 | -0.0394 | +0.0232 | +0.0067 | 95% | 20% |
+| varying, missing 50% | 0.20 | -0.0731 | +0.0067 | +0.0335 | 90% | 0% |
+| varying, missing 50% | 0.25 | -0.1153 | -0.0154 | +0.0494 | 65% | 0% |
+| varying, missing 50% | 0.30 | -0.1543 | -0.0362 | +0.0143 | 75% | 0% |
+| varying, missing 20%, indels | 0.02 | +0.0053 | +0.0188 | +0.0015 | 85% | 100% |
 | varying, missing 20%, indels | 0.05 | +0.0020 | +0.0161 | +0.0025 | 100% | 100% |
-| varying, missing 20%, indels | 0.10 | -0.0110 | +0.0075 | +0.0058 | 95% | 100% |
-| varying, missing 20%, indels | 0.15 | -0.0365 | -0.0048 | +0.0106 | 85% | 20% |
-| varying, missing 20%, indels | 0.20 | -0.0730 | -0.0221 | +0.0275 | 40% | 25% |
-| varying, missing 20%, indels | 0.25 | -0.1156 | -0.0418 | +0.0101 | 60% | 0% |
-| varying, missing 20%, indels | 0.30 | -0.1537 | -0.0642 | +0.0104 | 50% | 0% |
-| codon | 0.02 | +0.0155 | -0.0002 | -0.0001 | 90% | 100% |
+| varying, missing 20%, indels | 0.10 | -0.0110 | +0.0075 | +0.0057 | 95% | 100% |
+| varying, missing 20%, indels | 0.15 | -0.0365 | -0.0048 | +0.0105 | 85% | 20% |
+| varying, missing 20%, indels | 0.20 | -0.0730 | -0.0221 | +0.0277 | 40% | 25% |
+| varying, missing 20%, indels | 0.25 | -0.1156 | -0.0418 | +0.0104 | 60% | 0% |
+| varying, missing 20%, indels | 0.30 | -0.1537 | -0.0642 | +0.0105 | 50% | 0% |
+| codon | 0.02 | +0.0155 | -0.0002 | -0.0001 | 95% | 100% |
 | codon | 0.05 | +0.0134 | -0.0006 | -0.0003 | 85% | 100% |
 | codon | 0.10 | +0.0105 | -0.0012 | -0.0007 | 70% | 100% |
-| codon | 0.15 | +0.0077 | -0.0019 | -0.0010 | 65% | 100% |
-| codon | 0.20 | +0.0052 | -0.0026 | -0.0013 | 60% | 100% |
-| codon | 0.25 | +0.0028 | -0.0030 | -0.0013 | 60% | 100% |
+| codon | 0.15 | +0.0077 | -0.0019 | -0.0010 | 70% | 100% |
+| codon | 0.20 | +0.0052 | -0.0026 | -0.0013 | 65% | 100% |
+| codon | 0.25 | +0.0028 | -0.0030 | -0.0013 | 65% | 100% |
 | codon | 0.30 | +0.0007 | -0.0034 | -0.0015 | 50% | 100% |
-| codon, varying, missing 20% | 0.02 | +0.0165 | +0.0542 | +0.0013 | 85% | 100% |
+| codon, varying, missing 20% | 0.02 | +0.0165 | +0.0542 | +0.0013 | 80% | 100% |
 | codon, varying, missing 20% | 0.05 | +0.0140 | +0.0515 | +0.0011 | 100% | 100% |
-| codon, varying, missing 20% | 0.10 | +0.0079 | +0.0460 | +0.0009 | 100% | 100% |
-| codon, varying, missing 20% | 0.15 | +0.0004 | +0.0383 | -0.0005 | 100% | 100% |
-| codon, varying, missing 20% | 0.20 | -0.0123 | +0.0271 | -0.0015 | 100% | 100% |
-| codon, varying, missing 20% | 0.25 | -0.0310 | +0.0144 | -0.0079 | 100% | 100% |
-| codon, varying, missing 20% | 0.30 | -0.0518 | +0.0022 | -0.0147 | 75% | 95% |
+| codon, varying, missing 20% | 0.10 | +0.0079 | +0.0460 | +0.0010 | 100% | 100% |
+| codon, varying, missing 20% | 0.15 | +0.0004 | +0.0383 | -0.0004 | 100% | 100% |
+| codon, varying, missing 20% | 0.20 | -0.0123 | +0.0271 | -0.0016 | 100% | 100% |
+| codon, varying, missing 20% | 0.25 | -0.0310 | +0.0144 | -0.0081 | 100% | 100% |
+| codon, varying, missing 20% | 0.30 | -0.0518 | +0.0022 | -0.0149 | 75% | 95% |
 
 ## What the results show
 
@@ -327,13 +331,13 @@ additional regions are all homologous has not been checked independently; the de
 
 ## Expanded clouds
 
-Measured on 2026-12-31 with `bench/validate_clouds.py`. The method is described in [CLOUDS.md](CLOUDS.md).
+Measured on 2027-01-01 with `bench/validate_clouds.py`. The method is described in [CLOUDS.md](CLOUDS.md).
 Genomes used for evaluation were never used to expand the clouds.
 
 | Criterion | Result |
 |---|---|
 | At the same rate of false hits, more sensitive than seeds on genomes not used for expansion | Met on real and simulated genomes |
-| Compared with all k-mers at one difference | More storms are hit in every test. **Less of the genome is in blocks** |
+| Compared with all k-mers at one difference | More storms are hit in every test but one (71.0% against 68.4% for the middle genomes with default parameters). **Less of the genome is in blocks** |
 | The order of the genomes does not matter | Met: identical files (`expanded_clouds_find_more_and_do_not_depend_on_order`) |
 
 Each table shows the fraction of storms with a hit. For each kind of clouds, the E-value threshold is the one that
@@ -351,21 +355,21 @@ Parameters: default
 
 | Clouds | Threshold | Far (55): storms hit | Middle (6): storms hit | Near (59): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
 |---|---|---|---|---|---|---|---|
-| Seeds only | 0.066 | 1.3% | 65.9% | 86.9% | 5.7% | 69.3% | 90.0% |
-| Observed variants, 1 round | 0.0055 | 6.2% | 67.4% | 89.8% | 19.4% | 71.0% | 90.2% |
-| Observed variants, 2 rounds (default) | 0.0051 | 8.1% | 67.5% | 89.9% | 20.2% | 71.0% | 90.2% |
-| Observed variants, 4 rounds | 0.0051 | 8.3% | 67.5% | 89.9% | 20.4% | 71.0% | 90.2% |
-| All k-mers at one difference | 3.8e-07 | 0.8% | 64.5% | 86.3% | 27.1% | 73.5% | 90.5% |
+| Seeds only | 0.1 | 1.3% | 66.0% | 86.9% | 5.7% | 69.3% | 90.0% |
+| Observed variants, 1 round | 0.083 | 7.3% | 68.3% | 90.0% | 19.4% | 71.0% | 90.2% |
+| Observed variants, 2 rounds (default) | 0.083 | 9.3% | 68.4% | 90.0% | 20.2% | 71.0% | 90.2% |
+| Observed variants, 4 rounds | 0.083 | 9.5% | 68.4% | 90.0% | 20.4% | 71.0% | 90.2% |
+| All k-mers at one difference | 0.21 | 3.4% | 71.0% | 88.9% | 27.1% | 73.5% | 90.5% |
 
 Parameters: storm 20, boundary 240, good_min 2
 
 | Clouds | Threshold | Far (37): storms hit | Middle (23): storms hit | Near (60): storms hit | Far: in blocks | Middle: in blocks | Near: in blocks |
 |---|---|---|---|---|---|---|---|
-| Seeds only | 0.059 | 0.6% | 12.4% | 77.3% | 3.2% | 41.1% | 90.0% |
-| Observed variants, 1 round | 0.035 | 1.2% | 21.2% | 87.4% | 8.5% | 58.4% | 90.1% |
-| Observed variants, 2 rounds (default) | 0.041 | 1.7% | 23.4% | 87.4% | 9.1% | 58.5% | 90.2% |
-| Observed variants, 4 rounds | 0.041 | 1.9% | 23.5% | 87.5% | 9.2% | 58.5% | 90.2% |
-| All k-mers at one difference | 0.016 | 1.0% | 16.5% | 85.2% | 19.3% | 60.2% | 90.6% |
+| Seeds only | 0.074 | 0.6% | 12.5% | 77.5% | 3.2% | 41.1% | 90.0% |
+| Observed variants, 1 round | 0.096 | 1.3% | 21.5% | 87.5% | 8.5% | 58.4% | 90.1% |
+| Observed variants, 2 rounds (default) | 0.11 | 1.7% | 23.8% | 87.6% | 9.1% | 58.5% | 90.2% |
+| Observed variants, 4 rounds | 0.11 | 1.9% | 23.8% | 87.6% | 9.2% | 58.5% | 90.2% |
+| All k-mers at one difference | 0.017 | 1.0% | 16.6% | 85.0% | 19.3% | 60.2% | 90.6% |
 
 Far, middle and near: below 30%, 30% to 80%, and above 80% of the reference in blocks of seeds. The number
 of genomes is in brackets.
@@ -381,21 +385,21 @@ Parameters: default
 
 | Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
 |---|---|---|---|---|---|---|---|---|---|
-| Seeds only | 0.094 | 78.1% | 60.9% | 46.5% | 35.3% | 100.0% | 98.2% | 94.1% | 81.9% |
-| Observed variants, 1 round | 0.035 | 97.9% | 89.2% | 77.8% | 65.0% | 100.0% | 98.5% | 95.3% | 85.7% |
-| Observed variants, 2 rounds (default) | 0.036 | 97.9% | 89.2% | 78.0% | 65.4% | 100.0% | 98.6% | 95.3% | 86.0% |
-| Observed variants, 4 rounds | 0.036 | 97.9% | 89.2% | 78.0% | 65.4% | 100.0% | 98.6% | 95.3% | 86.0% |
-| All k-mers at one difference | 0.011 | 91.0% | 76.1% | 61.0% | 50.9% | 100.0% | 99.7% | 98.0% | 95.5% |
+| Seeds only | 0.14 | 78.4% | 61.2% | 46.9% | 35.5% | 100.0% | 98.2% | 94.1% | 81.9% |
+| Observed variants, 1 round | 0.078 | 97.9% | 89.4% | 78.0% | 65.1% | 100.0% | 98.5% | 95.3% | 85.7% |
+| Observed variants, 2 rounds (default) | 0.078 | 97.9% | 89.4% | 78.1% | 65.5% | 100.0% | 98.6% | 95.3% | 86.0% |
+| Observed variants, 4 rounds | 0.078 | 97.9% | 89.4% | 78.1% | 65.5% | 100.0% | 98.6% | 95.3% | 86.0% |
+| All k-mers at one difference | 0.14 | 92.7% | 79.8% | 64.8% | 54.3% | 100.0% | 99.7% | 98.0% | 95.5% |
 
 Parameters: storm 20, boundary 240, good_min 2
 
 | Clouds | Threshold | Kappa 0.15 (20): storms hit | Kappa 0.2 (20): storms hit | Kappa 0.25 (20): storms hit | Kappa 0.3 (20): storms hit | Kappa 0.15: in blocks | Kappa 0.2: in blocks | Kappa 0.25: in blocks | Kappa 0.3: in blocks |
 |---|---|---|---|---|---|---|---|---|---|
-| Seeds only | 0.1 | 50.6% | 36.4% | 26.7% | 18.9% | 100.0% | 98.3% | 94.7% | 85.0% |
-| Observed variants, 1 round | 0.088 | 94.8% | 83.9% | 70.8% | 58.5% | 100.0% | 98.6% | 95.4% | 86.4% |
-| Observed variants, 2 rounds (default) | 0.088 | 94.8% | 83.9% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
-| Observed variants, 4 rounds | 0.088 | 94.8% | 83.9% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
-| All k-mers at one difference | 0.058 | 80.7% | 63.5% | 49.7% | 39.0% | 100.0% | 99.7% | 98.0% | 95.4% |
+| Seeds only | 0.1 | 50.6% | 36.4% | 26.6% | 18.9% | 100.0% | 98.3% | 94.7% | 85.0% |
+| Observed variants, 1 round | 0.11 | 94.9% | 84.0% | 70.8% | 58.4% | 100.0% | 98.6% | 95.4% | 86.4% |
+| Observed variants, 2 rounds (default) | 0.11 | 94.9% | 84.0% | 70.9% | 58.7% | 100.0% | 98.6% | 95.4% | 86.6% |
+| Observed variants, 4 rounds | 0.11 | 94.9% | 84.0% | 70.9% | 58.8% | 100.0% | 98.6% | 95.4% | 86.6% |
+| All k-mers at one difference | 0.073 | 80.9% | 63.5% | 49.7% | 38.9% | 100.0% | 99.7% | 98.0% | 95.4% |
 
 ### What the results show
 
@@ -403,12 +407,39 @@ Parameters: storm 20, boundary 240, good_min 2
 - The second round adds little and further rounds almost nothing. No round found a variant in a reversed
   genome.
 - Trying all k-mers at one difference covers more of the genome with blocks, up to 27% against 20% for far real
-  genomes, but takes 20 to 40 times as long as observed variants. No false block appeared.
-- With real genomes and expanded clouds, E-values of hits are too small: 0.1 false hits per comparison needed
-  a threshold of 0.005 with default parameters ([issue #8](https://github.com/LifeWorks/RiffStorm/issues/8)).
+  genomes, but takes about 15 times as long (measured with default parameters) as observed variants. No false block appeared.
+- With observed variants, hits are at most twice as many as E-values of 0.01 to 10 say; see [below](#e-values-with-expanded-clouds).
+  With all k-mers at one difference and storms of 20, E-values are still too small: 0.1 false hits needed a threshold of 0.017.
   Blocks are not affected: none of the 120 comparisons with reversed genomes had one with E <= 0.01.
 - In the simulation, 2% to 5% of the hits with default parameters are not at the true position, also with seeds
   alone (1% to 3%). The sequence is real, so these may be repeats; this was not checked.
+
+### E-values with expanded clouds
+
+Issue [#8](https://github.com/LifeWorks/RiffStorm/issues/8): with one composition for the whole target, expanded clouds had too many
+significant hits in reversed genomes. The most significant ones lay in regions with about 34% GC of genomes with about 50% GC, where k-mers of a
+reference with 31% GC are much more common than in the rest of the genome. Now the model follows the composition along the target.
+
+Eight random references that were used neither for the development of the correction nor above, each expanded with 54 genomes and
+compared with the 54 others, reversed: 432 comparisons. Mean number of hits per comparison with an E-value up to the
+threshold; a perfect model gives the threshold itself.
+
+| Parameters | Clouds | Model | 0.001 | 0.01 | 0.1 | 1 | 10 |
+|---|---|---|---|---|---|---|---|
+| default | Expanded | One composition | 0.028 | 0.095 | 0.41 | 2.2 | 14 |
+| default | Expanded | Local composition | 0 | 0.014 | 0.074 | 0.64 | 5.7 |
+| default | Seeds | One composition | 0.0023 | 0.019 | 0.10 | 0.93 | 7.6 |
+| default | Seeds | Local composition | 0 | 0.0046 | 0.074 | 0.62 | 5.5 |
+| storm 20, boundary 240, good_min 2 | Expanded | One composition | 0.0093 | 0.021 | 0.15 | 1.6 | 12 |
+| storm 20, boundary 240, good_min 2 | Expanded | Local composition | 0.0069 | 0.019 | 0.13 | 1.3 | 10 |
+| storm 20, boundary 240, good_min 2 | Seeds | One composition | 0.0069 | 0.025 | 0.14 | 1.6 | 10 |
+| storm 20, boundary 240, good_min 2 | Seeds | Local composition | 0.0093 | 0.021 | 0.10 | 1.3 | 9.3 |
+
+At the same rate of 0.1 false hits per comparison, the correction finds slightly more in the same genomes, not reversed. Mean number of storms with a hit in
+the 209 distant genomes (fewer than 300 storms with a hit of seeds with E <= 1e-6): 226 instead of 207 with expanded clouds and 42.5 instead of 40.5 with seeds
+(default parameters), and 684 instead of 679 and 105 instead of 103 (storm 20). In the other genomes the change is below 0.3%.
+
+The values at 0.001 and 0.01 rest on 0 to 41 hits. All genomes are *Prochlorococcus* and relatives; others were not tested.
 
 ## Reads of a sample
 
@@ -578,7 +609,7 @@ One million pairs, one reference at a time, minimap2 2.31 with the preset `sr`.
 
 "Same place" is within 200 bases, for pairs that both find. Whether the hits that only RiffStorm has are real was
 not checked further; the number expected by chance comes from reversed reads and may be too low
-([issue #8](https://github.com/LifeWorks/RiffStorm/issues/8)). Divergence cannot be compared: minimap2 counts differences only where it can align.
+(random hits can concentrate in a few regions, as in [issue #8](https://github.com/LifeWorks/RiffStorm/issues/8)). Divergence cannot be compared: minimap2 counts differences only where it can align.
 
 ### Repeated estimates
 

@@ -12,20 +12,28 @@ Each row of a hit table has two columns from a model in which the target has no 
 
 `expected_random_hits` in `summary.json` is the expected number of random hits of any score.
 
-**Chance of a k-mer.** With `--background markov` (the default) the target is a random sequence with
-its own frequencies of neighbouring bases. A k-mer that occurs n > 1 times in the target gets at least
-the chance (n - 1) / length, because low-complexity k-mers are much more common than the model says;
-one occurrence is left out since it may be homologous. `composition` uses only the base frequencies,
-and `uniform` makes all bases equal, as in the paper.
+**Chance of a k-mer.** With `--background markov` (the default) the target is a random sequence whose
+frequencies of neighbouring bases change along it, because regions with an unusual composition have many
+more random matches than the average says (issue #8). The frequencies come from the sequence up to about 1000 bases
+on both sides, pooled over all places with a similar GC content (steps of 3%). The chance near a position
+is the mean over everything within `boundary`. Positions with a similar GC content within `boundary` are
+treated as one class.
+
+A k-mer that occurs n > 1 times in the target gets on average at least the chance (n - 1) / length, because
+low-complexity k-mers are much more common than the model says; one occurrence is left out since it may be homologous.
+`composition` uses only the base frequencies of the whole target, and `uniform` makes all bases equal, as in
+the paper.
 
 **Chance of a hit.** A random hit starts at a match of a cloud near the seed. Every other k-mer of the
 storm then occurs within the boundary with a probability that depends on its chance and on the size of
 the window. The number of clouds is a sum of independent events with different probabilities, and its
 distribution is computed exactly. Equal k-mers in a storm count as one event (issue #7).
 
-**From hits to E-values.** A hit's own expectation is the expected number of random hits with at least
-as many clouds in its storm and strand. The E-value is the expected number of random hits, over all
-storms and both strands, whose own expectation is no larger.
+**From hits to E-values.** How surprising a hit is depends on where it lies: it is the expected number of
+random hits per position with at least as many clouds in its storm and strand, for positions of its class. The E-value is the
+expected number of random hits, over all storms, strands and positions, that are at least as surprising.
+
+Blocks use the average frequencies of the whole target.
 
 No hits are removed. To keep only significant hits, filter on `evalue`.
 

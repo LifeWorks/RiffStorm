@@ -74,8 +74,8 @@ See [READS.md](docs/READS.md) for the method and its limits.
 Measured with simulated and real *Prochlorococcus* genomes; details are in [VALIDATION.md](docs/VALIDATION.md) and
 [PERFORMANCE.md](docs/PERFORMANCE.md).
 
-- **Random hits** are at most 2 times as many as the E-value says for E-values of 0.1 to 10, but 2.4 to 4 times as many at
-  0.01.
+- **Random hits** are at most 2 times as many as the E-value says for E-values of 0.01 to 10 with default parameters. With storms of
+  20 k-mers, they are up to 4 times as many at 0.01.
 - **Divergence**: for a kappa of 0.02 to 0.2, the bias was at most 0.005 in 67 of 80 conditions. The 95% intervals cover the truth in
   only 85% of the runs.
 - **Fractions of reads**: up to a kappa of 0.1, the median is within 2% of the truth if the background is unrelated. At 0.15
@@ -83,8 +83,7 @@ Measured with simulated and real *Prochlorococcus* genomes; details are in [VALI
 - **Speed**: 12 million pairs of reads against one genome take 34 seconds with 16 threads and 134 MB.
 
 Known limits are tracked as [issues](docs/ISSUES.md): time grows faster than genome length for a fixed k
-([#6](https://github.com/LifeWorks/RiffStorm/issues/6)), E-values are too optimistic with expanded clouds
-([#8](https://github.com/LifeWorks/RiffStorm/issues/8)), and intervals of read fractions are too narrow near the limit of detection
+([#6](https://github.com/LifeWorks/RiffStorm/issues/6)), and intervals of read fractions are too narrow near the limit of detection
 ([#9](https://github.com/LifeWorks/RiffStorm/issues/9)).
 
 ## Coming from Hydroplane

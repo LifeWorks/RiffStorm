@@ -6,6 +6,16 @@ The original was measured on 2026-12-30, RiffStorm on 2026-12-31 with E-values, 
 collinear blocks. `bench/run.sh` repeats the measurements and
 `bench/make_genomes.py` makes the simulated genomes.
 
+E-values follow the local composition of the target since 2027-01-01 (issue #8), which takes longer; the tables below are from before.
+Old and new version measured together on one node, medians of three runs (one for a single thread):
+
+| | Before | After |
+|---|---|---|
+| Two genomes, four comparisons, 1 thread | 0.98 s | 1.49 s |
+| 24 genomes, 576 comparisons, 1 thread | 118 s | 191 s |
+| 24 genomes, 576 comparisons, 32 threads | 5.6 s, 1.7 GB | 7.8 s, 2.3 GB |
+| One reference with expanded clouds, 25 genomes, 16 threads | 6.3 s, 2.5 GB | 5.9 s, 3.2 GB |
+
 ## Compared with the original
 
 Both programs made the same four comparisons (two *Prochlorococcus* genomes, all against all) with the

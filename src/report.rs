@@ -78,7 +78,7 @@ pub fn hits_tsv(
             h.clouds,
             storm.usable_clouds(),
             h.matches,
-            significance.expected_clouds(storm, h),
+            significance.expected_clouds(h),
             significance.evalue(h)
         );
     }

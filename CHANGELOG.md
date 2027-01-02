@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- E-values of hits and `expected_clouds` follow the composition along the target. With expanded clouds, far fewer random hits look
+  significant ([#8](https://github.com/LifeWorks/RiffStorm/issues/8)). E-values and corrected divergence change slightly everywhere; hits and blocks do not.
+  Comparing genomes without expanded clouds takes up to 1.6 times as long.
+
 ## 0.1.1 (2027-01-01)
 
 - `reads` gives no fraction for references without hits of their own, instead of a meaningless one

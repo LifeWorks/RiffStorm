@@ -266,6 +266,7 @@ mod tests {
             starts: vec![0, 1000],
             bases: [250; 4],
             pairs: [[62; 4]; 4],
+            pieces: vec![],
         };
         let mut out = vec![];
         search_genome(&storm, &target, &p, Strand::Plus, &mut out);

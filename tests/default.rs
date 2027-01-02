@@ -493,6 +493,46 @@ fn evalues_tell_homology_from_chance() {
     assert_eq!(significant(evalues(decoy)), 0);
 }
 
+/// Two unrelated random genomes; parts of the target are as poor in GC as the reference.
+#[test]
+fn evalues_follow_the_local_composition_of_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    // Of the two random sequences, the second only tells which bases to replace by A or T.
+    let poor = |length: usize, seed: u64| -> String {
+        let change = random(length, seed + 1000);
+        let bases = random(length, seed);
+        bases
+            .chars()
+            .zip(change.chars())
+            .map(|(b, c)| match (b, c) {
+                ('G', 'A' | 'C') => 'A',
+                ('C', 'A' | 'C') => 'T',
+                _ => b,
+            })
+            .collect()
+    };
+    let mut found = [0; 2];
+    for seed in 1..=4 {
+        let reference = poor(1_000_000, seed);
+        let target: String = (0..10)
+            .map(|i| random(190_000, 100 * seed + i) + &poor(10_000, 100 * seed + 50 + i))
+            .collect();
+        let paths = [
+            write(dir.path(), "a.fna", &format!(">a\n{reference}\n")),
+            write(dir.path(), "b.fna", &format!(">b\n{target}\n")),
+        ];
+        let (_, table) = compare_with(&paths, &Params::default(), false).unwrap();
+        for line in table.lines().skip(1) {
+            let evalue: f64 = line.rsplit('\t').next().unwrap().parse().unwrap();
+            found[0] += usize::from(evalue <= 1.0);
+            found[1] += usize::from(evalue <= 10.0);
+        }
+    }
+    eprintln!("{found:?}");
+    // 4 and 40 are expected.
+    assert!(found[0] <= 10 && (20..=60).contains(&found[1]), "{found:?}");
+}
+
 #[test]
 fn frequent_kmers_can_be_skipped() {
     let paths = inputs("mutated");

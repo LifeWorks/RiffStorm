@@ -42,6 +42,21 @@ pub struct GenomeIndex {
     pub bases: [u64; 4],
     /// `pairs[a][b]` is the number of times that base `b` follows `a`.
     pub pairs: [[u64; 4]; 4],
+    /// `pairs` of each piece of `PIECE` positions of each contig.
+    pub pieces: Vec<Piece>,
+}
+
+/// Length of the pieces of a genome whose composition is counted.
+pub const PIECE: usize = 500;
+
+/// A short part of a contig.
+#[derive(Debug)]
+pub struct Piece {
+    /// Position of its first base.
+    pub start: u32,
+    pub contig: u32,
+    /// Numbers of pairs of neighbouring bases that begin in it.
+    pub pairs: [[u16; 4]; 4],
 }
 
 impl GenomeIndex {
@@ -145,12 +160,23 @@ fn build(path: &Path, name: String, records: Vec<Record>, params: &Params) -> Re
     }
     let bases = b"ACGT".map(|b| byte_counts[b as usize]);
     let mut pairs = [[0u64; 4]; 4];
-    for r in &records {
-        scan(&r.seq, 2, |_, code| {
+    let mut pieces: Vec<Piece> = vec![];
+    let mut contig_start = 0;
+    for (contig, r) in records.iter().enumerate() {
+        let first = pieces.len();
+        pieces.extend((0..r.seq.len()).step_by(PIECE).map(|at| Piece {
+            start: (contig_start + at) as u32,
+            contig: contig as u32,
+            pairs: [[0; 4]; 4],
+        }));
+        scan(&r.seq, 2, |offset, code| {
             if let Some(code) = code {
-                pairs[(code >> 2) as usize][(code & 3) as usize] += 1;
+                let (a, b) = ((code >> 2) as usize, (code & 3) as usize);
+                pairs[a][b] += 1;
+                pieces[first + offset / PIECE].pairs[a][b] += 1;
             }
         });
+        contig_start += r.seq.len();
     }
     let other = length as u64 - bases.iter().sum::<u64>();
     if other > 0 {
@@ -185,6 +211,7 @@ fn build(path: &Path, name: String, records: Vec<Record>, params: &Params) -> Re
             starts,
             bases,
             pairs,
+            pieces,
         })),
         warnings,
     })

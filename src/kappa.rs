@@ -265,10 +265,7 @@ pub fn correct(
         seen[h.storm].clouds = seen[h.storm].clouds.max(h.clouds);
     }
     let usable: usize = seen.iter().map(|s| s.usable).sum();
-    let expected: f64 = hits
-        .iter()
-        .map(|h| significance.expected_clouds(&storms[h.storm], h))
-        .sum();
+    let expected: f64 = hits.iter().map(|h| significance.expected_clouds(h)).sum();
     // Chance that a cloud occurs at random near a hit.
     let chance = expected / hits.len() as f64 / (usable as f64 / storms.len() as f64);
 

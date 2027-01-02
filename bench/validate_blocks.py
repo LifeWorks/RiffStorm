@@ -34,8 +34,10 @@ def run(folder, reference, targets, *options):
 def blocks(path):
     """ref_start, ref_end, target_start, target_end, strand, matches, clouds, E-value"""
     with open(path) as f:
-        rows = [line.split("\t") for line in f.read().splitlines()[1:]]
-    return [(*map(int, (r[1], r[2], r[4], r[5])), r[6], int(r[7]), int(r[8]), float(r[12])) for r in rows]
+        head, *rows = [line.split("\t") for line in f.read().splitlines()]
+    at = [head.index(c) for c in ("ref_start", "ref_end", "target_start", "target_end", "strand", "matches", "clouds", "evalue")]
+    kinds = (int, int, int, int, str, int, int, float)
+    return [tuple(kind(r[i]) for kind, i in zip(kinds, at)) for r in rows]
 
 
 def decoys(job):

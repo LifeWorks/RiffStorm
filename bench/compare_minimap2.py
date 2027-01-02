@@ -31,8 +31,9 @@ def compare(pair):
     folder = f"{work}/{names[0]}_{names[1]}"
     subprocess.run([binary, "run", "-t", "1", "--ref", names[0], "-o", folder, a, b], check=True, capture_output=True)
     with open(f"{folder}/{names[0]}__{names[1]}.blocks.tsv") as f:
-        rows = [line.split("\t") for line in f.read().splitlines()[1:]]
-    blocks = [(r[0], int(r[1]), int(r[2]), r[3], int(r[4]), int(r[5]), r[6]) for r in rows if float(r[12]) <= 0.01]
+        head, *rows = [line.split("\t") for line in f.read().splitlines()]
+    evalue = head.index("evalue")
+    blocks = [(r[0], int(r[1]), int(r[2]), r[3], int(r[4]), int(r[5]), r[6]) for r in rows if float(r[evalue]) <= 0.01]
     paf = subprocess.run([minimap2, "-c", "-x", "asm20", "--secondary=no", "-t", "2", b, a], check=True,
                          capture_output=True, text=True).stdout
     size = lengths(a)
