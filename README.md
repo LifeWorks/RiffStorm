@@ -71,13 +71,13 @@ See [READS.md](docs/READS.md) for the method and its limits.
 
 ## How good is it?
 
-Measured with simulated and real *Prochlorococcus* genomes; details are in [VALIDATION.md](docs/VALIDATION.md) and
+Measured with simulated and real *Prochlorococcus* genomes, and partly with five other groups of bacteria; details are in [VALIDATION.md](docs/VALIDATION.md) and
 [PERFORMANCE.md](docs/PERFORMANCE.md).
 
-- **Random hits** are at most 2 times as many as the E-value says for E-values of 0.01 to 10 with default parameters. With storms of
-  20 k-mers, they are up to 4 times as many at 0.01.
+- **Random hits** are at most 2 times as many as the E-value says for E-values of 0.01 to 10. In other bacteria, which have
+  more repeats, storms of 20 k-mers give up to 3 times as many at 0.01 with k = 12, and up to 11 times with k = 13.
 - **Divergence**: for a kappa of 0.02 to 0.2, the bias was at most 0.005 in 67 of 80 conditions. The 95% intervals cover the truth in
-  only 85% of the runs.
+  only 86% of the runs, and less often in other bacteria.
 - **Fractions of reads**: up to a kappa of 0.1, the median is within 2% of the truth if the background is unrelated. At 0.15
   the median is up to 15% off. Above that they cannot be used.
 - **Speed**: 12 million pairs of reads against one genome take 34 seconds with 16 threads and 134 MB.

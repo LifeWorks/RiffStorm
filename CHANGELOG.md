@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.3 (2027-01-01)
 
 - E-values of hits count matches that overlap in the target once. Before, tandem repeats gave false hits that looked significant, above all
   with short storms ([#18](https://github.com/LifeWorks/RiffStorm/issues/18)). The hits themselves and the other columns do not change.
