@@ -1,6 +1,6 @@
 # Validation of the statistics
 
-Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction for the local composition (issue #8). The model is described in
+Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction for the local composition (issue #8); kappa again after that for frequent random hits (issue #17). The model is described in
 [STATISTICS.md](STATISTICS.md). The acceptance criteria are those of [STAGE4_PLAN.md](STAGE4_PLAN.md).
 
 ## Summary
@@ -8,14 +8,14 @@ Measured on 2027-01-01 with `bench/validate_statistics.py`, after the correction
 | Criterion | Result |
 |---|---|
 | Random hits within 2 times the expectation for E thresholds of 0.01 to 10 | Met for storms of 100. **Partly met for storms of 20**: 1.8 to 2.1 times at 0.1, and 2.8 to 3.8 times at 0.01 |
-| Bias of corrected kappa at most 0.005 for kappa of 0.02 to 0.2 | **Partly met**: 67 of 80 conditions; 65 of the 67 in which at least 90% of the runs are `reliable` |
-| 95% intervals cover the true value in 90% to 98% of the runs | **Not met**: 85% over all runs with kappa of 0.02 to 0.2; below 90% in 33 of 80 conditions |
+| Bias of corrected kappa at most 0.005 for kappa of 0.02 to 0.2 | **Partly met**: 67 of 80 conditions; 64 of the 65 in which at least 90% of the runs are `reliable` |
+| 95% intervals cover the true value in 90% to 98% of the runs | **Not met**: 86% over all runs with kappa of 0.02 to 0.2; below 90% in 33 of 80 conditions |
 
 In practice: with short storms, use an E-value threshold stricter than the error rate you want, and read the kappa
 intervals as sampling error only. They leave out a systematic error of about 0.001 to 0.002.
 
 These results are for *Prochlorococcus*. [Other bacteria](#other-bacteria) give similar results with storms of 100, except that E-values are too small for
-storms with tandem repeats, and that k must not be smaller than recommended.
+storms with tandem repeats.
 
 ## Random hits
 
@@ -70,43 +70,43 @@ reference is absent from the target. In codon scenarios kappa is the CUD value, 
 | uniform | 0.10 | -0.0002 | -0.0001 | -0.0000 | 80% | 100% |
 | uniform | 0.15 | -0.0010 | +0.0019 | -0.0000 | 100% | 100% |
 | uniform | 0.20 | -0.0090 | +0.0156 | -0.0000 | 100% | 100% |
-| uniform | 0.25 | -0.0397 | +0.0696 | -0.0007 | 95% | 45% |
-| uniform | 0.30 | -0.0828 | +0.1654 | +0.0006 | 85% | 15% |
+| uniform | 0.25 | -0.0397 | +0.0696 | -0.0007 | 95% | 15% |
+| uniform | 0.30 | -0.0828 | +0.1654 | +0.0007 | 95% | 10% |
 | varying | 0.02 | -0.0005 | -0.0006 | -0.0000 | 100% | 100% |
 | varying | 0.05 | -0.0034 | -0.0034 | -0.0002 | 100% | 100% |
 | varying | 0.10 | -0.0160 | -0.0125 | -0.0017 | 100% | 100% |
-| varying | 0.15 | -0.0406 | -0.0250 | -0.0037 | 95% | 100% |
-| varying | 0.20 | -0.0726 | -0.0402 | -0.0060 | 100% | 65% |
-| varying | 0.25 | -0.1121 | -0.0581 | -0.0150 | 80% | 40% |
-| varying | 0.30 | -0.1602 | -0.0829 | -0.0224 | 85% | 0% |
+| varying | 0.15 | -0.0406 | -0.0250 | -0.0037 | 95% | 60% |
+| varying | 0.20 | -0.0726 | -0.0402 | -0.0060 | 100% | 15% |
+| varying | 0.25 | -0.1121 | -0.0581 | -0.0150 | 80% | 5% |
+| varying | 0.30 | -0.1602 | -0.0829 | -0.0224 | 90% | 0% |
 | missing 20% | 0.02 | +0.0004 | +0.0188 | +0.0005 | 20% | 100% |
 | missing 20% | 0.05 | +0.0003 | +0.0184 | +0.0004 | 50% | 100% |
 | missing 20% | 0.10 | +0.0000 | +0.0172 | +0.0002 | 85% | 100% |
 | missing 20% | 0.15 | -0.0006 | +0.0184 | +0.0005 | 75% | 100% |
 | missing 20% | 0.20 | -0.0089 | +0.0315 | +0.0010 | 85% | 95% |
-| missing 20% | 0.25 | -0.0393 | +0.0826 | +0.0033 | 60% | 30% |
-| missing 20% | 0.30 | -0.0825 | +0.1757 | +0.0010 | 75% | 5% |
+| missing 20% | 0.25 | -0.0393 | +0.0826 | +0.0033 | 75% | 5% |
+| missing 20% | 0.30 | -0.0825 | +0.1757 | +0.0010 | 85% | 0% |
 | missing 50% | 0.02 | +0.0009 | +0.0563 | +0.0010 | 0% | 100% |
 | missing 50% | 0.05 | +0.0008 | +0.0547 | +0.0010 | 10% | 100% |
 | missing 50% | 0.10 | +0.0006 | +0.0515 | +0.0009 | 55% | 100% |
 | missing 50% | 0.15 | -0.0004 | +0.0506 | +0.0008 | 75% | 100% |
-| missing 50% | 0.20 | -0.0089 | +0.0606 | +0.0008 | 95% | 55% |
-| missing 50% | 0.25 | -0.0394 | +0.1099 | +0.0059 | 70% | 15% |
-| missing 50% | 0.30 | -0.0824 | +0.1995 | +0.0055 | 50% | 0% |
+| missing 50% | 0.20 | -0.0089 | +0.0606 | +0.0008 | 95% | 50% |
+| missing 50% | 0.25 | -0.0394 | +0.1099 | +0.0059 | 85% | 0% |
+| missing 50% | 0.30 | -0.0824 | +0.1995 | +0.0055 | 65% | 0% |
 | varying, missing 50% | 0.02 | +0.0004 | +0.0558 | +0.0012 | 100% | 100% |
 | varying, missing 50% | 0.05 | -0.0024 | +0.0514 | +0.0010 | 100% | 100% |
 | varying, missing 50% | 0.10 | -0.0148 | +0.0401 | +0.0005 | 100% | 90% |
 | varying, missing 50% | 0.15 | -0.0367 | +0.0273 | -0.0010 | 95% | 40% |
-| varying, missing 50% | 0.20 | -0.0779 | +0.0055 | +0.0196 | 75% | 0% |
-| varying, missing 50% | 0.25 | -0.1189 | -0.0155 | +0.0120 | 60% | 5% |
-| varying, missing 50% | 0.30 | -0.1579 | -0.0342 | +0.0054 | 65% | 0% |
+| varying, missing 50% | 0.20 | -0.0779 | +0.0055 | +0.0196 | 85% | 0% |
+| varying, missing 50% | 0.25 | -0.1189 | -0.0155 | +0.0120 | 85% | 5% |
+| varying, missing 50% | 0.30 | -0.1579 | -0.0342 | +0.0054 | 95% | 0% |
 | varying, missing 20%, indels | 0.02 | +0.0008 | +0.0192 | +0.0015 | 85% | 100% |
 | varying, missing 20%, indels | 0.05 | -0.0007 | +0.0173 | +0.0028 | 100% | 100% |
 | varying, missing 20%, indels | 0.10 | -0.0130 | +0.0084 | +0.0048 | 95% | 95% |
 | varying, missing 20%, indels | 0.15 | -0.0361 | -0.0025 | +0.0055 | 95% | 25% |
-| varying, missing 20%, indels | 0.20 | -0.0748 | -0.0194 | +0.0203 | 65% | 10% |
-| varying, missing 20%, indels | 0.25 | -0.1170 | -0.0394 | +0.0322 | 35% | 0% |
-| varying, missing 20%, indels | 0.30 | -0.1570 | -0.0603 | +0.0255 | 55% | 0% |
+| varying, missing 20%, indels | 0.20 | -0.0748 | -0.0194 | +0.0203 | 90% | 5% |
+| varying, missing 20%, indels | 0.25 | -0.1170 | -0.0394 | +0.0322 | 90% | 0% |
+| varying, missing 20%, indels | 0.30 | -0.1570 | -0.0603 | +0.0254 | 95% | 0% |
 | codon | 0.02 | +0.0003 | +0.0000 | +0.0000 | 100% | 100% |
 | codon | 0.05 | +0.0002 | +0.0000 | +0.0001 | 100% | 100% |
 | codon | 0.10 | +0.0001 | -0.0001 | +0.0001 | 100% | 100% |
@@ -129,45 +129,45 @@ reference is absent from the target. In codon scenarios kappa is the CUD value, 
 | uniform | 0.02 | +0.0045 | -0.0002 | -0.0001 | 85% | 100% |
 | uniform | 0.05 | +0.0030 | -0.0006 | -0.0003 | 80% | 100% |
 | uniform | 0.10 | +0.0008 | -0.0013 | -0.0005 | 70% | 100% |
-| uniform | 0.15 | -0.0018 | -0.0002 | -0.0005 | 80% | 100% |
-| uniform | 0.20 | -0.0114 | +0.0118 | +0.0007 | 90% | 100% |
-| uniform | 0.25 | -0.0426 | +0.0597 | +0.0040 | 75% | 75% |
-| uniform | 0.30 | -0.0903 | +0.1314 | +0.0284 | 85% | 5% |
+| uniform | 0.15 | -0.0018 | -0.0002 | -0.0004 | 80% | 100% |
+| uniform | 0.20 | -0.0114 | +0.0118 | +0.0006 | 95% | 100% |
+| uniform | 0.25 | -0.0426 | +0.0597 | +0.0043 | 100% | 30% |
+| uniform | 0.30 | -0.0903 | +0.1314 | +0.0400 | 100% | 0% |
 | varying | 0.02 | +0.0040 | -0.0008 | -0.0002 | 100% | 100% |
 | varying | 0.05 | -0.0002 | -0.0039 | -0.0005 | 100% | 100% |
 | varying | 0.10 | -0.0155 | -0.0144 | -0.0024 | 100% | 100% |
-| varying | 0.15 | -0.0397 | -0.0261 | -0.0062 | 85% | 100% |
-| varying | 0.20 | -0.0748 | -0.0437 | -0.0072 | 90% | 70% |
-| varying | 0.25 | -0.1150 | -0.0627 | -0.0075 | 90% | 45% |
-| varying | 0.30 | -0.1582 | -0.0838 | -0.0068 | 95% | 0% |
+| varying | 0.15 | -0.0397 | -0.0261 | -0.0062 | 85% | 75% |
+| varying | 0.20 | -0.0748 | -0.0437 | -0.0072 | 85% | 15% |
+| varying | 0.25 | -0.1150 | -0.0627 | -0.0074 | 90% | 5% |
+| varying | 0.30 | -0.1582 | -0.0838 | -0.0066 | 100% | 0% |
 | missing 20% | 0.02 | +0.0047 | +0.0183 | +0.0002 | 80% | 100% |
 | missing 20% | 0.05 | +0.0036 | +0.0174 | +0.0001 | 95% | 100% |
-| missing 20% | 0.10 | +0.0010 | +0.0158 | -0.0001 | 95% | 100% |
-| missing 20% | 0.15 | -0.0017 | +0.0161 | +0.0001 | 100% | 100% |
-| missing 20% | 0.20 | -0.0108 | +0.0271 | +0.0077 | 55% | 25% |
-| missing 20% | 0.25 | -0.0420 | +0.0734 | +0.0095 | 30% | 70% |
-| missing 20% | 0.30 | -0.0896 | +0.1438 | +0.0327 | 70% | 15% |
+| missing 20% | 0.10 | +0.0010 | +0.0158 | -0.0000 | 90% | 100% |
+| missing 20% | 0.15 | -0.0017 | +0.0161 | +0.0002 | 100% | 100% |
+| missing 20% | 0.20 | -0.0108 | +0.0271 | +0.0078 | 60% | 5% |
+| missing 20% | 0.25 | -0.0420 | +0.0734 | +0.0102 | 80% | 5% |
+| missing 20% | 0.30 | -0.0896 | +0.1438 | +0.0558 | 90% | 5% |
 | missing 50% | 0.02 | +0.0054 | +0.0556 | +0.0010 | 25% | 100% |
 | missing 50% | 0.05 | +0.0040 | +0.0534 | +0.0007 | 60% | 100% |
-| missing 50% | 0.10 | +0.0016 | +0.0501 | +0.0007 | 75% | 100% |
-| missing 50% | 0.15 | -0.0012 | +0.0486 | +0.0007 | 90% | 100% |
-| missing 50% | 0.20 | -0.0112 | +0.0573 | +0.0094 | 85% | 15% |
-| missing 50% | 0.25 | -0.0425 | +0.0988 | +0.0217 | 45% | 30% |
-| missing 50% | 0.30 | -0.0892 | +0.1717 | +0.0336 | 50% | 0% |
+| missing 50% | 0.10 | +0.0016 | +0.0501 | +0.0008 | 75% | 100% |
+| missing 50% | 0.15 | -0.0012 | +0.0486 | +0.0008 | 90% | 100% |
+| missing 50% | 0.20 | -0.0112 | +0.0573 | +0.0093 | 85% | 15% |
+| missing 50% | 0.25 | -0.0425 | +0.0988 | +0.0240 | 75% | 5% |
+| missing 50% | 0.30 | -0.0892 | +0.1717 | +0.0349 | 70% | 0% |
 | varying, missing 50% | 0.02 | +0.0047 | +0.0553 | +0.0016 | 85% | 100% |
-| varying, missing 50% | 0.05 | +0.0004 | +0.0504 | +0.0011 | 100% | 100% |
-| varying, missing 50% | 0.10 | -0.0127 | +0.0392 | +0.0002 | 95% | 95% |
-| varying, missing 50% | 0.15 | -0.0394 | +0.0232 | +0.0067 | 95% | 20% |
-| varying, missing 50% | 0.20 | -0.0731 | +0.0067 | +0.0335 | 90% | 0% |
-| varying, missing 50% | 0.25 | -0.1153 | -0.0154 | +0.0494 | 65% | 0% |
-| varying, missing 50% | 0.30 | -0.1543 | -0.0362 | +0.0143 | 75% | 0% |
+| varying, missing 50% | 0.05 | +0.0004 | +0.0504 | +0.0014 | 100% | 100% |
+| varying, missing 50% | 0.10 | -0.0127 | +0.0392 | +0.0007 | 100% | 95% |
+| varying, missing 50% | 0.15 | -0.0394 | +0.0232 | +0.0072 | 95% | 20% |
+| varying, missing 50% | 0.20 | -0.0731 | +0.0067 | +0.0334 | 95% | 0% |
+| varying, missing 50% | 0.25 | -0.1153 | -0.0154 | +0.0503 | 90% | 0% |
+| varying, missing 50% | 0.30 | -0.1543 | -0.0362 | +0.0160 | 95% | 0% |
 | varying, missing 20%, indels | 0.02 | +0.0053 | +0.0188 | +0.0015 | 85% | 100% |
-| varying, missing 20%, indels | 0.05 | +0.0020 | +0.0161 | +0.0025 | 100% | 100% |
-| varying, missing 20%, indels | 0.10 | -0.0110 | +0.0075 | +0.0057 | 95% | 100% |
-| varying, missing 20%, indels | 0.15 | -0.0365 | -0.0048 | +0.0105 | 85% | 20% |
-| varying, missing 20%, indels | 0.20 | -0.0730 | -0.0221 | +0.0277 | 40% | 25% |
-| varying, missing 20%, indels | 0.25 | -0.1156 | -0.0418 | +0.0104 | 60% | 0% |
-| varying, missing 20%, indels | 0.30 | -0.1537 | -0.0642 | +0.0105 | 50% | 0% |
+| varying, missing 20%, indels | 0.05 | +0.0020 | +0.0161 | +0.0028 | 100% | 100% |
+| varying, missing 20%, indels | 0.10 | -0.0110 | +0.0075 | +0.0060 | 95% | 100% |
+| varying, missing 20%, indels | 0.15 | -0.0365 | -0.0048 | +0.0106 | 85% | 15% |
+| varying, missing 20%, indels | 0.20 | -0.0730 | -0.0221 | +0.0278 | 70% | 10% |
+| varying, missing 20%, indels | 0.25 | -0.1156 | -0.0418 | +0.0095 | 95% | 0% |
+| varying, missing 20%, indels | 0.30 | -0.1537 | -0.0642 | +0.0119 | 90% | 0% |
 | codon | 0.02 | +0.0155 | -0.0002 | -0.0001 | 95% | 100% |
 | codon | 0.05 | +0.0134 | -0.0006 | -0.0003 | 85% | 100% |
 | codon | 0.10 | +0.0105 | -0.0012 | -0.0007 | 70% | 100% |
@@ -177,24 +177,26 @@ reference is absent from the target. In codon scenarios kappa is the CUD value, 
 | codon | 0.30 | +0.0007 | -0.0034 | -0.0015 | 50% | 100% |
 | codon, varying, missing 20% | 0.02 | +0.0165 | +0.0542 | +0.0013 | 80% | 100% |
 | codon, varying, missing 20% | 0.05 | +0.0140 | +0.0515 | +0.0011 | 100% | 100% |
-| codon, varying, missing 20% | 0.10 | +0.0079 | +0.0460 | +0.0010 | 100% | 100% |
-| codon, varying, missing 20% | 0.15 | +0.0004 | +0.0383 | -0.0004 | 100% | 100% |
-| codon, varying, missing 20% | 0.20 | -0.0123 | +0.0271 | -0.0016 | 100% | 100% |
-| codon, varying, missing 20% | 0.25 | -0.0310 | +0.0144 | -0.0081 | 100% | 100% |
-| codon, varying, missing 20% | 0.30 | -0.0518 | +0.0022 | -0.0149 | 75% | 95% |
+| codon, varying, missing 20% | 0.10 | +0.0079 | +0.0460 | +0.0013 | 100% | 100% |
+| codon, varying, missing 20% | 0.15 | +0.0004 | +0.0383 | +0.0001 | 100% | 100% |
+| codon, varying, missing 20% | 0.20 | -0.0123 | +0.0271 | -0.0007 | 100% | 100% |
+| codon, varying, missing 20% | 0.25 | -0.0310 | +0.0144 | -0.0071 | 100% | 100% |
+| codon, varying, missing 20% | 0.30 | -0.0518 | +0.0022 | -0.0139 | 85% | 95% |
 
 ## What the results show
 
 - For kappa of 0.02 to 0.2 the averages are off by up to 0.078 (over hits) and 0.061 (over storms). The
   corrected estimate is off by at most 0.011 up to a kappa of 0.15.
 - At a kappa of 0.2 the correction fails when divergence varies and regions are missing: errors reach
-  0.033. In the conditions with errors above 0.01, at most 25% of the runs are marked reliable.
+  0.033. In the conditions with errors above 0.01, at most 15% of the runs are marked reliable.
 - `reliable` lowers the risk but does not remove it. For kappa up to 0.2, single estimates marked reliable
   were off by up to 0.051; above that, by up to 0.10.
-- Coverage is low mainly where the intervals are very narrow. In 25 of the 26 conditions with a kappa up
+- The rule against fits of either none or many absent storms (issue #17) has a price: at a kappa of 0.15, 77% of the runs are marked reliable instead
+  of 82%, and 51% instead of 60% at 0.2. Most of the runs lost have varying divergence and nothing missing, with a mean error below 0.008.
+- Coverage is low mainly where the intervals are very narrow. In 24 of the 26 conditions with a kappa up
   to 0.15 and coverage below 90%, at least 90% of the runs are reliable; there a small systematic error is
   larger than the sampling error.
-- With indels, kappa is overestimated by 0.0014 to 0.0058 up to 0.10: k-mers broken by an indel count as
+- With indels, kappa is overestimated by 0.0015 to 0.0060 up to 0.10: k-mers broken by an indel count as
   divergence.
 
 ## Blocks
@@ -898,23 +900,38 @@ the corrected kappa of at most 0.005, and the largest mean error for kappa up to
 
 | Group | k | Conditions within 0.005 | Largest error for kappa <= 0.1 | Coverage of the intervals |
 |---|---|---|---|---|
-| *Staphylococcus* | 12 | 26 of 30 | 0.0036 | 70% |
-| *Bacillus* | 12 | 26 of 30 | 0.0044 | 77% |
+| *Staphylococcus* | 12 | 26 of 30 | 0.0036 | 71% |
+| *Bacillus* | 12 | 26 of 30 | 0.0044 | 78% |
 | Enterobacteriaceae | 12 | 26 of 30 | 0.0043 | 73% |
-| *Pseudomonas* | 12 | 22 of 30 | 0.0343 | 56% |
-| *Streptomyces* | 12 | 13 of 30 | 0.0604 | 15% |
-| *Staphylococcus* | 13 | 25 of 30 | 0.0036 | 67% |
-| *Bacillus* | 13 | 26 of 30 | 0.0048 | 78% |
+| *Pseudomonas* | 12 | 23 of 30 | 0.0079 | 52% |
+| *Streptomyces* | 12 | 25 of 30 | 0.0051 | 50% |
+| *Staphylococcus* | 13 | 25 of 30 | 0.0036 | 68% |
+| *Bacillus* | 13 | 26 of 30 | 0.0048 | 79% |
 | Enterobacteriaceae | 13 | 26 of 30 | 0.0045 | 70% |
 | *Pseudomonas* | 13 | 27 of 30 | 0.0045 | 61% |
 | *Streptomyces* | 13 | 26 of 30 | 0.0041 | 54% |
 
-- **With k = 13** the mean error of the corrected kappa is about as small as for *Prochlorococcus*. Of the 128 conditions with at least 90% `reliable` runs, 126 are within 0.005.
-- **With k = 12**, smaller than recommended, it can be wrong by up to 0.06 in *Streptomyces* and 0.034 in *Pseudomonas*, and all those runs are marked `reliable`
-  (issue [#17](https://github.com/LifeWorks/RiffStorm/issues/17)). Please follow the warning about k.
-- **The intervals** contain the true value less often than for *Prochlorococcus* (85%): 66% of the runs with k = 13. They leave out the systematic error.
+- **With k = 13** the mean error of the corrected kappa is about as small as for *Prochlorococcus*.
+- **With k = 12**, smaller than recommended, it is almost as good, except for *Pseudomonas* and *Streptomyces* at a kappa of 0.15 and 0.2 with missing regions.
+- **The intervals** contain the true value less often than for *Prochlorococcus* (86%): 66% of the runs with k = 13. They leave out the systematic error.
 
-Expanded clouds, blocks and `reads` were not tested with these genomes.
+Version 0.1.2 was wrong by up to 0.06 for *Streptomyces* and 0.034 for *Pseudomonas* with k = 12, and marked these runs `reliable`
+(issue [#17](https://github.com/LifeWorks/RiffStorm/issues/17)). It took the expected number of random hits of a storm as their probability, and
+did not notice if the data fit both no absent storms and many. Runs marked `reliable`, by the error of the corrected kappa (6000 runs for both k):
+
+| Version | Up to 0.005 | 0.005 to 0.01 | 0.01 to 0.02 | Above 0.02 |
+|---|---|---|---|---|
+| 0.1.2 | 4762 | 308 | 203 | 285 |
+| Now | 4949 | 281 | 61 | 31 |
+
+The new rule for `reliable` was chosen with four of the ten combinations of group and k. What remains cannot be told from the data: in *Streptomyces* with k = 12, a kappa of 0.2 and
+20% missing, no absent storms fit as well as the truth, and kappa comes out about 0.03 too high; 30% of these runs are still marked `reliable`.
+
+The same correction matters for real genomes of *Prochlorococcus*. Of the pairs among 24 genomes, 79 have a kappa of 0.2 to 0.25 with k = 12. It rose
+by 0.018 (median), and its median distance from the value with k = 14, where random hits are rare, fell from 0.033 to 0.015. For example, GCA_000759935.1 and
+GCA_000015665.1 have 0.205 before and 0.231 now; k = 13 gives 0.229 with both versions. Below 0.15 the median change is at most 0.0002.
+
+Expanded clouds, blocks and `reads` were not tested with the other bacteria.
 
 ## Not tested
 

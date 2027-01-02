@@ -47,7 +47,7 @@ hit of each storm:
 - in the others, each cloud matches with a probability that differs between storms, following a beta
   distribution, so the number of matches is beta-binomial;
 - a storm shows up only with `good_min` matches, at least one near the seed;
-- absent storms can have random hits, as given by the model above.
+- every storm can have random hits, as given by the model above, and the best hit counts.
 
 `match_rate` is the mean match rate of the storms that are present, without random matches. `kappa_ud`
 and `kappa_cud` are means over these storms of 1 - P^(1/k) and 1 - P^(3/k). `kappa_cud` is the rate at
@@ -59,7 +59,8 @@ numbers are fixed, so results are reproducible.
 
 **When not to trust it.** Beyond a certain divergence, storms that are absent and storms that are too
 diverged look the same. `reliable` is false if fewer than 20 storms have hits, if the interval of
-`kappa_ud` is wider than 0.05, or if that of `absent` is wider than 0.2.
+`kappa_ud` is wider than 0.05, or if that of `absent` is wider than 0.2 or
+reaches from none to more than 0.1. If the best fit has no absent storms, each bootstrap sample is also fitted from a start with many.
 
 ## Choosing k
 

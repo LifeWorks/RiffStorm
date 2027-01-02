@@ -749,6 +749,31 @@ fn mutate(s: &str, every: usize, seed: u64) -> String {
         .collect()
 }
 
+/// Every storm has several random hits, so storms of the missing half have hits as well.
+#[test]
+fn kappa_is_right_if_random_hits_are_frequent() {
+    let dir = tempfile::tempdir().unwrap();
+    let reference = random(400_000, 31);
+    let target = mutate(&reference[..200_000], 20, 32) + &random(200_000, 33);
+    let paths = [
+        write(dir.path(), "r.fna", &format!(">r\n{reference}\n")),
+        write(dir.path(), "t.fna", &format!(">t\n{target}\n")),
+    ];
+    let params = Params {
+        k: 8,
+        storm_size: 20,
+        boundary: 400,
+        good_min: 3,
+        ..Params::default()
+    };
+    let (c, _) = compare_with(&paths, &params, false).unwrap();
+    let stats = c.cloud_stats.unwrap();
+    assert!(stats.expected_random_hits > 2.0 * c.storms as f64);
+    let fit = stats.corrected.unwrap();
+    assert!((fit.kappa_ud.value - 0.05).abs() < 0.005, "{fit:?}");
+    assert!((fit.absent.value - 0.5).abs() < 0.05, "{fit:?}");
+}
+
 #[test]
 fn expanded_clouds_find_more_and_do_not_depend_on_order() {
     let dir = tempfile::tempdir().unwrap();

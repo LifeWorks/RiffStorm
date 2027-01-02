@@ -16,6 +16,9 @@ Old and new version measured together on one node, medians of three runs (one fo
 | 24 genomes, 576 comparisons, 32 threads | 5.6 s, 1.7 GB | 7.8 s, 2.3 GB |
 | One reference with expanded clouds, 25 genomes, 16 threads | 6.3 s, 2.5 GB | 5.9 s, 3.2 GB |
 
+The fit of kappa takes longer since issue #17 was fixed: 576 comparisons went from 8.2 to 9.3 s with 32 threads, and from 192 to 224 s with one.
+Four comparisons took the same time as before.
+
 ## Compared with the original
 
 Both programs made the same four comparisons (two *Prochlorococcus* genomes, all against all) with the

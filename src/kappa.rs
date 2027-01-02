@@ -77,7 +77,7 @@ fn group(seen: impl Iterator<Item = Seen>) -> Vec<Group> {
 
 struct Model<'a> {
     good_min: usize,
-    /// Expected random hits per storm, by clouds.
+    /// Chance that no random hit of a storm has more than this many clouds.
     random: &'a [f64],
 }
 
@@ -104,7 +104,7 @@ pub(crate) fn natural(p: &Point) -> (f64, f64, f64) {
 impl Model<'_> {
     fn log_likelihood(&self, groups: &[Group], point: &Point) -> f64 {
         let (absent, a, b) = natural(point);
-        let random_total: f64 = self.random.iter().skip(self.good_min).sum();
+        let at_most = |clouds: usize| self.random.get(clouds).copied().unwrap_or(1.0);
         let mut sum = 0.0;
         for g in groups {
             let n = g.usable;
@@ -123,14 +123,20 @@ impl Model<'_> {
                     no_start *= (left - g.starts as f64).max(0.0) / left;
                 }
             }
-            let missed = (1.0 - found.iter().sum::<f64>()).max(0.0);
+            found[0] = (1.0 - found.iter().sum::<f64>()).max(0.0);
+            // Chance that the homologous hit has fewer clouds than this.
+            let mut fewer = vec![0.0; n + 1];
+            for m in 1..=n {
+                fewer[m] = fewer[m - 1] + found[m - 1];
+            }
             for &(clouds, count) in &g.counts {
-                let likelihood = if clouds == 0 {
-                    absent * (1.0 - random_total).max(0.0) + (1.0 - absent) * missed
-                } else {
-                    let random = self.random.get(clouds).copied().unwrap_or(0.0).min(1.0);
-                    absent * random + (1.0 - absent) * found[clouds]
+                // The best hit is the better one of the homologous and the random ones.
+                let (random, below) = match clouds {
+                    0 => (at_most(self.good_min.max(1) - 1), 0.0),
+                    _ => (at_most(clouds) - at_most(clouds - 1), at_most(clouds - 1)),
                 };
+                let present = found[clouds] * (below + random) + fewer[clouds] * random;
+                let likelihood = absent * random + (1.0 - absent) * present;
                 sum += count * likelihood.max(1e-300).ln();
             }
         }
@@ -269,32 +275,30 @@ pub fn correct(
     // Chance that a cloud occurs at random near a hit.
     let chance = expected / hits.len() as f64 / (usable as f64 / storms.len() as f64);
 
-    let random = significance.mean_random_hits();
+    fit_storms(&seen, chance, &significance.best_random_hit(), params)
+}
+
+/// `random` is the chance that no random hit of a storm has more than this many clouds.
+fn fit_storms(seen: &[Seen], chance: f64, random: &[f64], params: &Params) -> Option<Corrected> {
     let model = Model {
         good_min: params.good_min,
-        random: &random,
+        random,
     };
     let groups = group(seen.iter().copied());
     let storms_hit = seen.iter().filter(|s| s.clouds > 0).count();
     let matched: usize = seen.iter().map(|s| s.clouds).sum();
     let hit_usable: usize = seen.iter().filter(|s| s.clouds > 0).map(|s| s.usable).sum();
-    let missing = 1.0 - storms_hit as f64 / storms.len() as f64;
+    let missing = 1.0 - storms_hit as f64 / seen.len() as f64;
     let rate = (matched as f64 / hit_usable as f64).clamp(0.001, 0.999);
-    // Unhit storms may be absent or diverged: start from both ends.
-    let best = [missing, missing * 0.1]
-        .map(|m| {
-            model.fit(
-                &groups,
-                [logit(m.clamp(0.001, 0.999)), logit(rate), -3.0],
-                1.0,
-                1e-7,
-            )
-        })
-        .into_iter()
-        .max_by(|a, b| {
-            let of = |p| model.log_likelihood(&groups, p);
-            of(a).total_cmp(&of(b))
-        })?;
+    // Storms without a hit may be absent or diverged: start from both ends.
+    let ends = [missing, missing * 0.1].map(|m| [logit(m.clamp(0.001, 0.999)), logit(rate), -3.0]);
+    let better = |groups: &[Group], fits: [Point; 2]| {
+        let [a, b] = fits.map(|p| model.log_likelihood(groups, &p));
+        fits[usize::from(b > a)]
+    };
+    let best = better(&groups, ends.map(|p| model.fit(&groups, p, 1.0, 1e-7)));
+    // Without absent storms the likelihood is flat in `absent`, and a fit from there stays there.
+    let stuck = missing > 0.01 && natural(&best).0 < 0.01;
 
     let block = BLOCK.min(seen.len().div_ceil(MIN_BLOCKS));
     let blocks: Vec<&[Seen]> = seen.chunks(block).collect();
@@ -302,7 +306,11 @@ pub fn correct(
     let mut replicates: Vec<[f64; 4]> = (0..REPLICATES)
         .map(|_| {
             let sample = (0..blocks.len()).flat_map(|_| blocks[rng.below(blocks.len())]);
-            let point = model.fit(&group(sample.copied()), best, 0.2, 1e-3);
+            let groups = group(sample.copied());
+            let mut point = model.fit(&groups, best, 0.2, 1e-3);
+            if stuck {
+                point = better(&groups, [point, model.fit(&groups, ends[0], 1.0, 1e-3)]);
+            }
             quantities(&point, chance, params.k)
         })
         .collect();
@@ -319,7 +327,7 @@ pub fn correct(
     let kappa_ud = estimate(2, &mut replicates);
     let mut absent = estimate(0, &mut replicates);
     // Less than one storm cannot be told from none.
-    if absent.low * (storms.len() as f64) < 1.0 {
+    if absent.low * (seen.len() as f64) < 1.0 {
         absent.low = 0.0;
     }
     Some(Corrected {
@@ -329,7 +337,9 @@ pub fn correct(
         kappa_cud: estimate(3, &mut replicates),
         reliable: storms_hit >= 20
             && kappa_ud.high - kappa_ud.low <= 0.05
-            && absent.high - absent.low <= 0.2,
+            && absent.high - absent.low <= 0.2
+            // Either none or many are absent: the data fit both.
+            && (absent.low > 0.0 || absent.high <= 0.1),
     })
 }
 
@@ -357,5 +367,49 @@ mod tests {
         for (x, want) in p.iter().zip([1.0, -2.0, 1.0]) {
             assert!((x - want).abs() < 0.01);
         }
+    }
+
+    /// Fits of 600 storms, of which a fraction `missing` is absent. The divergence of the others
+    /// follows a gamma distribution with a shape of 4.
+    fn fits(kappa: f64, missing: f64) -> Vec<Corrected> {
+        let mut rng = Rng(7);
+        let mut uniform = || rng.below(1 << 30) as f64 / f64::from(1 << 30);
+        let mut storm = || {
+            let sum: f64 = (0..4).map(|_| -(1.0 - uniform()).ln()).sum();
+            let rate = (1.0 - (sum * kappa / 4.0).min(0.7)).powi(12);
+            let present = uniform() >= missing;
+            let clouds = (0..100).filter(|_| present && uniform() < rate).count();
+            Seen {
+                usable: 100,
+                starts: 21,
+                clouds: if clouds < 5 { 0 } else { clouds },
+            }
+        };
+        let mut fit = || {
+            let seen: Vec<Seen> = (0..600).map(|_| storm()).collect();
+            fit_storms(&seen, 0.0, &[1.0], &Params::default()).unwrap()
+        };
+        (0..12).map(|_| fit()).collect()
+    }
+
+    /// Absent storms can look like diverged ones. The interval must show it if the best fit is none.
+    #[test]
+    fn none_absent_is_not_certain_if_many_may_be() {
+        let fits = fits(0.2, 0.5);
+        let none: Vec<_> = fits.iter().filter(|f| f.absent.value < 0.01).collect();
+        assert!(!none.is_empty());
+        for f in none {
+            assert!(f.absent.high > 0.2 && !f.reliable, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn not_reliable_if_none_or_many_may_be_absent() {
+        let unsure = |f: &&Corrected| f.absent.low == 0.0 && f.absent.high > 0.1;
+        let fits = fits(0.15, 0.2);
+        let narrow = |f: &&Corrected| f.absent.high <= 0.2;
+        assert!(fits.iter().filter(unsure).any(|f| narrow(&f)));
+        assert!(fits.iter().filter(unsure).all(|f| !f.reliable));
+        assert!(super::tests::fits(0.05, 0.2).iter().all(|f| f.reliable));
     }
 }

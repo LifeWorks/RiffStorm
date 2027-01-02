@@ -437,15 +437,15 @@ impl<'a> Significance<'a> {
         self.clouds[hit.storm][hit.strand as usize][self.class(hit)]
     }
 
-    /// Mean over storms of the expected number of random hits with exactly `m` clouds, for every
-    /// `m`, on both strands.
-    pub fn mean_random_hits(&self) -> Vec<f64> {
-        let tails = || self.tails.iter().flatten().flatten();
-        let longest = tails().map(Vec::len).max().unwrap_or(0);
-        let mut out = vec![0.0; longest];
-        for tail in tails() {
-            for m in 0..tail.len() {
-                out[m] += tail[m] - tail.get(m + 1).copied().unwrap_or(0.0);
+    /// Mean over storms of the chance that no random hit on either strand has more than `m` clouds,
+    /// for every `m`.
+    pub fn best_random_hit(&self) -> Vec<f64> {
+        let longest = self.tails.iter().flatten().flatten().map(Vec::len).max();
+        let mut out = vec![0.0; longest.unwrap_or(0)];
+        for storm in &self.tails {
+            for (m, chance) in out.iter_mut().enumerate() {
+                let better: f64 = storm.iter().flatten().filter_map(|t| t.get(m + 1)).sum();
+                *chance += (-better).exp();
             }
         }
         out.iter_mut().for_each(|x| *x /= self.tails.len() as f64);

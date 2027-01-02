@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- `corrected` is right also if random hits are frequent, as with a small k for a large genome, and `reliable` is false if the data
+  fit both no missing regions and many ([#17](https://github.com/LifeWorks/RiffStorm/issues/17)). Hits, E-values and blocks do not change.
+  Kappa of distant genomes can rise, by about 0.02 for some pairs of *Prochlorococcus* with a kappa above 0.2. Large comparisons take about 15% longer.
+
 ## 0.1.2 (2027-01-01)
 
 - E-values of hits and `expected_clouds` follow the composition along the target. With expanded clouds, far fewer random hits look
